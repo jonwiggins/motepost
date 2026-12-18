@@ -6,10 +6,13 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -59,9 +62,16 @@ func mcpPeer(t *testing.T) (*mp.Identity, string) {
 	return peer, local.Address()
 }
 
+func mcpRun(t *testing.T, f map[string]string, calls ...string) []mcpReply {
+	t.Helper()
+	return mcpExchange(t, serveMCP, f, calls...)
+}
+
+type mcpHandler func(map[string]string, io.Reader, io.Writer) error
+
 // Each entry is a tool name followed by a JSON arguments object, or "?"
 // for discovery. Every call starts a fresh session over the same local store.
-func mcpRun(t *testing.T, f map[string]string, calls ...string) []mcpReply {
+func mcpExchange(t *testing.T, serve mcpHandler, f map[string]string, calls ...string) []mcpReply {
 	t.Helper()
 	var in, out bytes.Buffer
 	in.WriteString(handshake)
@@ -73,7 +83,7 @@ func mcpRun(t *testing.T, f map[string]string, calls ...string) []mcpReply {
 		name, args, _ := strings.Cut(call, " ")
 		fmt.Fprintf(&in, `{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q,"arguments":%s}}`+"\n", i, name, args)
 	}
-	if err := serveMCP(f, &in, &out); err != nil {
+	if err := serve(f, &in, &out); err != nil {
 		t.Fatal(err)
 	}
 	lines := bytes.Split(bytes.TrimSpace(out.Bytes()), []byte{'\n'})
@@ -105,6 +115,37 @@ func mcpRun(t *testing.T, f map[string]string, calls ...string) []mcpReply {
 		results = append(results, r)
 	}
 	return results
+}
+
+// Record the actual requests reaching a real loopback relay. Reading the log
+// clears it so the test's mailbox setup never counts as a tool invocation.
+func mcpRelay(t *testing.T) (url, read, write string, methods func() []string) {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "boxes")
+	box := filepath.Join(root, "in")
+	if err := relay.CreateBox(box); err != nil {
+		t.Fatal(err)
+	}
+	h, err := relay.NewServer(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var log []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		log = append(log, r.Method)
+		mu.Unlock()
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL, filepath.Join(box, "read.token"), filepath.Join(box, "write.token"), func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		got := log
+		log = nil
+		return got
+	}
 }
 
 func (r mcpReply) names() []string {
@@ -147,23 +188,12 @@ func TestMCPOffline(t *testing.T) {
 
 func TestMCPRoutes(t *testing.T) {
 	peer, addr := mcpPeer(t)
-	root := filepath.Join(t.TempDir(), "boxes")
-	box := filepath.Join(root, "in")
-	if err := relay.CreateBox(box); err != nil {
-		t.Fatal(err)
-	}
-	h, err := relay.NewServer(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(h)
-	defer server.Close()
-	read, write := filepath.Join(box, "read.token"), filepath.Join(box, "write.token")
-	reader := map[string]string{"peer": peer.Address(), "in-url": server.URL, "read-token": read}
-	writer := map[string]string{"peer": peer.Address(), "out-url": server.URL, "write-token": write}
+	url, read, write, _ := mcpRelay(t)
+	reader := map[string]string{"peer": peer.Address(), "in-url": url, "read-token": read}
+	writer := map[string]string{"peer": peer.Address(), "out-url": url, "write-token": write}
 	for _, f := range []map[string]string{
-		{"peer": "wrong"}, {"peer": peer.Address(), "in-url": server.URL}, {"peer": peer.Address(), "write-token": write},
-		{"peer": peer.Address(), "in-url": server.URL, "read-token": write},
+		{"peer": "wrong"}, {"peer": peer.Address(), "in-url": url}, {"peer": peer.Address(), "write-token": write},
+		{"peer": peer.Address(), "in-url": url, "read-token": write},
 	} {
 		if err := serveMCP(f, strings.NewReader(""), io.Discard); err == nil {
 			t.Fatal("unsafe startup")
@@ -176,7 +206,7 @@ func TestMCPRoutes(t *testing.T) {
 		sent[3].Error.Code != -32602 || sent[4].Error.Code != -32602 {
 		t.Fatal("write scope")
 	}
-	c, err := relay.NewClient(server.URL, write)
+	c, err := relay.NewClient(url, write)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,5 +256,198 @@ bad
 	}
 	if err := serveMCP(f, strings.NewReader(strings.Repeat("x", mcpLine+2)), io.Discard); err == nil {
 		t.Fatal("oversized line")
+	}
+}
+
+func TestMCPGetOnly(t *testing.T) {
+	peer, addr := mcpPeer(t)
+	packet, err := peer.Seal(addr, []byte(`{"text":"restricted"}`), 60, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkMCPGetOnly(t, serveMCP, peer.Address(), packet, true)
+}
+
+func checkMCPGetOnly(t *testing.T, serve mcpHandler, peer, packet string, canRead bool) {
+	t.Helper()
+	url, read, write, methods := mcpRelay(t)
+	c, err := relay.NewClient(url, write)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := c.Post(packet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods()
+	for _, f := range []map[string]string{
+		{"peer": peer, "access": "get"},
+		{"peer": peer, "access": "get", "in-url": url},
+		{"peer": peer, "access": "get", "read-token": read},
+		{"peer": peer, "access": "get", "in-url": url, "read-token": write},
+		{"peer": peer, "access": "get", "in-url": url, "read-token": read, "out-url": url, "write-token": write},
+		{"peer": peer, "access": "GET", "in-url": url, "read-token": read},
+	} {
+		if serve(f, strings.NewReader(""), io.Discard) == nil {
+			t.Fatal("accepted invalid GET configuration")
+		}
+	}
+	f := map[string]string{"peer": peer, "access": "get", "in-url": url, "read-token": read}
+	args := fmt.Sprintf(` {"id":%q}`, id)
+	got := mcpExchange(t, serve, f, "?", "list {}", "receive"+args, `list {"method":"POST"}`,
+		"ack"+args, `send {"body":{"text":"hidden"}}`, `seal {"body":{"text":"hidden"}}`,
+		fmt.Sprintf(`open {"packet":%q}`, packet), "offer {}", "fetch"+args)
+	names := []string{"list", "receive"}
+	if canRead {
+		names = append(names, "read")
+	}
+	if !slices.Equal(got[0].names(), names) || !slices.Equal(got[1].Result.Value.IDs, []string{id}) ||
+		got[2].Result.Value.RelayID != id || !got[3].Result.Failed {
+		t.Fatalf("unexpected GET results: %v", got[0].names())
+	}
+	for _, denied := range got[4:] {
+		if denied.Error.Code != -32602 {
+			t.Fatal("GET-only session allowed an unavailable tool")
+		}
+	}
+	readID := fmt.Sprintf(`read {"id":%q}`, got[2].Result.Value.ID)
+	recovered := mcpExchange(t, serve, f, readID)[0]
+	if canRead && !bytes.Equal(recovered.Result.Value.Body, got[2].Result.Value.Body) ||
+		!canRead && recovered.Error.Code != -32602 {
+		t.Fatal("unexpected read access")
+	}
+	if seen := methods(); !slices.Equal(seen, []string{"GET", "GET"}) {
+		t.Fatalf("unexpected requests %v", seen)
+	}
+	// A viewer lacks the delete capability, even with no --access flag.
+	f["read-token"] = filepath.Join(filepath.Dir(read), "view.token")
+	for _, mode := range []string{"get", ""} {
+		f["access"] = mode
+		view := mcpExchange(t, serve, f, "?", "list {}", "ack"+args)
+		if !slices.Equal(view[0].names(), names) || !slices.Equal(view[1].Result.Value.IDs, []string{id}) || view[2].Error.Code != -32602 {
+			t.Fatal("view token must never grant ack")
+		}
+	}
+	if seen := methods(); !slices.Equal(seen, []string{"GET", "GET"}) {
+		t.Fatalf("unexpected view requests %v", seen)
+	}
+	if !canRead {
+		// A fresh full-reader session never saw verified plaintext. A spent
+		// key cannot prove this relay item was accepted by the pinned peer.
+		reader := map[string]string{"peer": peer, "in-url": url, "read-token": read}
+		retry := mcpExchange(t, serve, reader, "receive"+args, "ack"+args)
+		if retry[0].Result.Value.Error.Code != "spent" || retry[1].Result.Value.Error.Code != "not_received" ||
+			!slices.Equal(methods(), []string{"GET"}) {
+			t.Fatal("spent key granted ack after restart")
+		}
+	}
+}
+
+func mcpPQHome(t *testing.T) (*mp.PQ, string) {
+	t.Helper()
+	home := filepath.Join(t.TempDir(), "home")
+	t.Setenv("MOTEPOST_HOME", home)
+	s, err := localPQ(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, home
+}
+
+func TestPQMCPGetOnly(t *testing.T) {
+	sender, _ := mcpPQHome(t)
+	recipient, _ := mcpPQHome(t)
+	raw, err := recipient.Offer(sender.Address(), 60, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	packet, err := sender.Seal(recipient.Address(), raw, []byte(`{"text":"restricted"}`), 60, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkMCPGetOnly(t, servePQMCP, sender.Address(), packet, false)
+}
+
+func TestPQMCPOffline(t *testing.T) {
+	alice, aliceHome := mcpPQHome(t)
+	bob, bobHome := mcpPQHome(t)
+	toAlice := map[string]string{"peer": alice.Address()}
+	toBob := map[string]string{"peer": bob.Address()}
+	const seal = `seal {"body":{"text":"hello"}}`
+	got := mcpExchange(t, servePQMCP, toAlice, "?", `offer {"peer":"override"}`, "offer {}", seal, "read {}")
+	if !slices.Equal(got[0].names(), []string{"offer", "open"}) || !got[1].Result.Failed ||
+		got[2].Result.Failed || got[3].Error.Code != -32602 || got[4].Error.Code != -32602 {
+		t.Fatal("unexpected offline offer permissions")
+	}
+	raw := []byte(got[2].Result.Content[0].Text)
+	if _, err := mp.CheckOffer(raw, bob.Address(), alice.Address(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "offer.json")
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// The issuer's own process cannot treat its outgoing offer as an incoming offer.
+	bad := map[string]string{"peer": alice.Address(), "offer": path}
+	if err := servePQMCP(bad, strings.NewReader(""), io.Discard); err == nil {
+		t.Fatal("accepted mismatched startup offer")
+	}
+	if err := serveMCP(toAlice, strings.NewReader(""), io.Discard); err == nil {
+		t.Fatal("accepted PQ pin in v1")
+	}
+
+	t.Setenv("MOTEPOST_HOME", aliceHome)
+	toBob["offer"] = path
+	sent := mcpExchange(t, servePQMCP, toBob, "?", `seal {"body":{"text":"hello"},"offer":"other"}`, seal, seal)
+	packet := sent[2].Result.Value.Packet
+	if !slices.Equal(sent[0].names(), []string{"offer", "seal", "open"}) || !sent[1].Result.Failed ||
+		!strings.HasPrefix(packet, "mp2.") || sent[3].Result.Value.Error.Code != "spent" {
+		t.Fatal("expected one sealed packet for a fixed offer")
+	}
+	if again := mcpExchange(t, servePQMCP, toBob, seal); again[0].Result.Value.Error.Code != "spent" {
+		t.Fatal("offer reused after restart")
+	}
+
+	t.Setenv("MOTEPOST_HOME", bobHome)
+	open := fmt.Sprintf(`open {"packet":%q}`, packet)
+	opened := mcpExchange(t, servePQMCP, toAlice, `open {"packet":"mp1.YQ"}`, open, open, "read {}")
+	if !opened[0].Result.Failed || string(opened[1].Result.Value.Body) != `{"text":"hello"}` ||
+		opened[2].Result.Value.Error.Code != "spent" || opened[3].Error.Code != -32602 {
+		t.Fatal("PQ open must consume the key exactly once")
+	}
+}
+
+func TestPQMCPRoutes(t *testing.T) {
+	url, read, write, methods := mcpRelay(t)
+	bob, bobHome := mcpPQHome(t)
+	alice, _ := mcpPQHome(t)
+	writer := map[string]string{"peer": bob.Address(), "out-url": url, "write-token": write}
+	reader := map[string]string{"peer": alice.Address(), "in-url": url, "read-token": read}
+	if err := servePQMCP(writer, strings.NewReader(""), io.Discard); err == nil {
+		t.Fatal("accepted outbound route without an offer")
+	}
+	offer, err := bob.Offer(alice.Address(), 60, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer["offer"] = filepath.Join(t.TempDir(), "bob.json")
+	if err := os.WriteFile(writer["offer"], offer, 0600); err != nil {
+		t.Fatal(err)
+	}
+	const send = `send {"body":{"text":"one"}}`
+	sent := mcpExchange(t, servePQMCP, writer, "?", send, send)
+	id := sent[1].Result.Value.ID
+	if !slices.Equal(sent[0].names(), []string{"send"}) || !relay.ValidID(id) ||
+		sent[2].Result.Value.Error.Code != "spent" || !slices.Equal(methods(), []string{"POST"}) {
+		t.Fatal("expected one upload")
+	}
+	t.Setenv("MOTEPOST_HOME", bobHome)
+	arg := fmt.Sprintf(` {"id":%q}`, id)
+	got := mcpExchange(t, servePQMCP, reader, "?", "ack"+arg, "receive"+arg, "list {}", "ack"+arg)
+	if !slices.Equal(got[0].names(), []string{"list", "receive", "ack"}) || !got[1].Result.Failed ||
+		got[2].Result.Value.RelayID != id || string(got[2].Result.Value.Body) != `{"text":"one"}` ||
+		!slices.Equal(got[3].Result.Value.IDs, []string{id}) || got[4].Result.Value.Acked != id ||
+		!slices.Equal(methods(), []string{"GET", "GET", "DELETE"}) {
+		t.Fatal("expected successful receive before explicit acknowledgement")
 	}
 }

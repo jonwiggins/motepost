@@ -5,6 +5,9 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import zipfile
+
+from bootstrap import resources
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
@@ -36,6 +39,7 @@ def main():
                                                cwd=ROOT, text=True).split()
         host = build(Path(tmp), system, arch)
         subprocess.run([host, "demo"], check=True)
+        subprocess.run([host, "pq", "demo"], check=True)
         contract = json.loads(subprocess.check_output([host, "describe"]))
     assets = {}
     for system, arches in TARGETS.items():
@@ -43,6 +47,15 @@ def main():
             target = build(out, system, arch)
             assets[target.name] = hashlib.sha256(target.read_bytes()).hexdigest()
             print(target.name, target.stat().st_size, flush=True)
+    # A deterministic offline guide. No executable, relay state or private credentials.
+    bundle = out / "motepost-guide.zip"
+    with zipfile.ZipFile(bundle, "w") as archive:
+        for name, data in sorted(resources().items()):
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, data)
+    assets[bundle.name] = hashlib.sha256(bundle.read_bytes()).hexdigest()
     manifest = out / "motepost.json"
     contract.update(toolchain=toolchain, sha256=assets,
                     source="https://github.com/jonwiggins/motepost",

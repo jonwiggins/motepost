@@ -10,7 +10,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from motepost import MotePost, MotePostError, pack_part, unpack_part
+from motepost import MotePost, MotePostError, MotePostPQ, pack_part, unpack_part
 
 HERE = Path(__file__).resolve().parent
 BINARY = HERE.parent / "bin" / "motepost"
@@ -28,6 +28,9 @@ class Interop(unittest.TestCase):
 
     def test_offline(self):
         self.round_trip()
+
+    def test_pq_offline(self):
+        self.pq_round_trip()
 
     def test_loopback(self):
         boxes = self.root / "boxes"
@@ -49,6 +52,7 @@ class Interop(unittest.TestCase):
                 url = json.loads(server.stdout.readline())["url"]
                 deadline.cancel()
                 self.round_trip(url)
+                self.pq_round_trip(url)
             finally:
                 deadline.cancel()
                 server.kill()
@@ -63,9 +67,12 @@ class Interop(unittest.TestCase):
             "application/octet-stream",
             struct.pack("<2f", 0.25, -0.5),
             {
-                "codec": "example/vector-v1", "model": "example-encoder",
-                "revision": "test-1", "layer": "output",
-                "dtype": "float32-le", "shape": [2],
+                "codec": "example/vector-v1",
+                "model": "example-encoder",
+                "revision": "test-1",
+                "layer": "output",
+                "dtype": "float32-le",
+                "shape": [2],
             },
         )
         self.assertEqual(vector["bytes"], "AACAPgAAAL8")
@@ -118,6 +125,64 @@ class Interop(unittest.TestCase):
             self.assertEqual(inbox.ack(reply["handle"]), reply["handle"])
             self.assertEqual(inbox.list(), [])
 
+    def pq_round_trip(self, url=None):
+        client = MotePostPQ(self.root / "alice", BINARY)
+        alice = client.init()
+        self.assertTrue(alice.startswith("mp2_"))
+        self.assertFalse(hasattr(client, "read"))
+
+        def node(**args):
+            args.update(home=str(self.home), binary=str(BINARY), alice=alice)
+            return json.loads(
+                subprocess.check_output(
+                    ["node", HERE / "test_pq_peer.mjs"],
+                    input=json.dumps(args).encode(),
+                    timeout=30,
+                )
+            )
+
+        issued = node(issue=True)
+        bob, offer = issued["bob"], issued["offer"]
+        self.assertEqual(client.inspect(bob, offer)["peer"], alice)
+        with self.assertRaises(MotePostError):
+            client.inspect(self.bob, offer)  # Never fall back to the v1 address.
+        path = self.root / "for-alice.json"
+        path.write_text(json.dumps(offer), encoding="utf-8")
+        body = {"text": "PQ probe ✓"}
+        packet = client.seal(bob, body, path, ttl=60)
+        self.assertTrue(packet.startswith("mp2."))
+        with self.assertRaises(MotePostError) as reused:
+            client.seal(bob, body, path)
+        self.assertEqual(reused.exception.code, "spent")
+
+        reply_path = self.root / "for-bob.json"
+        reply_path.write_text(json.dumps(client.offer(bob, 300)), encoding="utf-8")
+        if url:
+            boxes = self.root / "boxes"
+            client.relay(url, boxes / "bob/write.token").post(packet)
+            reply = node(
+                offerFile=str(reply_path),
+                url=url,
+                read=str(boxes / "bob/read.token"),
+                write=str(boxes / "alice/write.token"),
+            )
+            inbox = client.relay(url, boxes / "alice/read.token")
+            self.assertEqual(inbox.list(), [reply["handle"]])
+            incoming = inbox.fetch(reply["handle"])
+        else:
+            reply = node(offerFile=str(reply_path), packet=packet)
+            incoming = reply["packet"]
+        msg = client.open(bob, incoming)
+        self.assertEqual(msg["body"], {"reply_to": reply["id"], "data": {"ok": True}})
+        with self.assertRaises(MotePostError) as reused:
+            client.open(bob, incoming)
+        self.assertEqual(reused.exception.code, "spent")
+        if url:
+            self.assertEqual(inbox.ack(reply["handle"]), reply["handle"])
+        unused = client.offer(bob)["id"]
+        self.assertEqual(client.forget(unused), unused)
+        self.assertEqual(client.prune(), 0)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -125,5 +190,9 @@ if __name__ == "__main__":
     parser.add_argument("--offline", action="store_true")
     options = parser.parse_args()
     BINARY = options.binary.resolve()
-    tests = ["Interop.test_offline"] if options.offline else ["Interop"]
+    tests = (
+        ["Interop.test_offline", "Interop.test_pq_offline"]
+        if options.offline
+        else ["Interop"]
+    )
     unittest.main(argv=[__file__, *tests], verbosity=2)

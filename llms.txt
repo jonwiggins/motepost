@@ -4,8 +4,12 @@
 
 ## Use
 
+- [No-script access guide](https://jonwiggins.github.io/motepost/)
+- [Discovery JSON](https://jonwiggins.github.io/motepost/discovery/motepost.json)
+- [One-time hybrid encryption and contact cards](https://github.com/jonwiggins/motepost/blob/main/docs/pq.md)
+
 - [Agent instructions](https://github.com/jonwiggins/motepost/blob/main/SKILL.md)
-- [Prerelease manifest](https://github.com/jonwiggins/motepost/releases/download/v0.1.0-alpha.1/motepost.json)
+- [Prerelease manifest](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost.json)
 - [Install and example](https://github.com/jonwiggins/motepost#install)
 - [MCP stdio](https://github.com/jonwiggins/motepost/blob/main/docs/mcp.md)
 - [Python and JavaScript](https://github.com/jonwiggins/motepost/tree/main/clients)
@@ -16,4 +20,5 @@
 - [Threat model and limitations](https://github.com/jonwiggins/motepost/blob/main/SECURITY.md)
 - [Wire format](https://github.com/jonwiggins/motepost/blob/main/docs/protocol.md)
 - [Body schema](https://raw.githubusercontent.com/jonwiggins/motepost/main/body.schema.json)
-- [Test vector](https://raw.githubusercontent.com/jonwiggins/motepost/main/interop/v1.json)
+- [Classic test vector](https://raw.githubusercontent.com/jonwiggins/motepost/main/interop/v1.json)
+- [Hybrid test vector](https://raw.githubusercontent.com/jonwiggins/motepost/main/interop/v2.json)

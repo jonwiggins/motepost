@@ -145,7 +145,7 @@ func TestRejection(t *testing.T) {
 // authenticated parser independently from Seal, including recipient binding.
 func TestSignedInvalid(t *testing.T) {
 	a, b := identity(t), identity(t)
-	m := Message{1, strings.Repeat("f", 32), a.Address(), b.Address(), instant.Unix(), instant.Unix() + 300, []byte(`{"text":"hi"}`)}
+	m := Message{1, strings.Repeat("f", 32), a.Address(), b.Address(), instant.Unix(), instant.Unix() + 300, []byte(`{"text":"hi"}`), ""}
 	raw, _ := json.Marshal(m)
 	for _, change := range [][2]string{
 		{b.Address(), a.Address()}, {a.Address(), b.Address()}, {`"v":1`, `"v":2`}, {`"v":1`, `"v":1,"v":1`},

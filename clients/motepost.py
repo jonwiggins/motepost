@@ -33,7 +33,15 @@ def unpack_part(part):
     return raw
 
 
-class MotePost:
+def _json(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def _ttl(seconds):
+    return () if seconds is None else ("--ttl", str(seconds))
+
+
+class _LocalClient:
     def __init__(self, home, binary="motepost"):
         self.home = os.fspath(home)
         if not self.home:
@@ -71,15 +79,18 @@ class MotePost:
         except ValueError:
             raise MotePostError("client_output", "Malformed CLI output") from None
 
+    def relay(self, url, token_file):
+        return _Relay(self, url, token_file)
+
+
+class MotePost(_LocalClient):
     def init(self):
         return self._run("init")["address"]
 
     def seal(self, to, body, ttl=None):
-        flags = [] if ttl is None else ["--ttl", str(ttl)]
-        payload = json.dumps(
-            body, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        return self._run(
+            "seal", "--to", to, *_ttl(ttl), payload=_json(body), packet=True
         )
-        return self._run("seal", "--to", to, *flags, payload=payload, packet=True)
 
     def open(self, sender, packet):
         return self._run("open", "--from", sender, payload=packet)
@@ -87,8 +98,42 @@ class MotePost:
     def read(self, sender, message_id):
         return self._run("read", "--from", sender, "--id", message_id)
 
-    def relay(self, url, token_file):
-        return _Relay(self, url, token_file)
+
+class MotePostPQ(_LocalClient):
+    """One-time PQ delivery. A successful open consumes the decryption key."""
+
+    def init(self):
+        return self._run("pq", "init")["address"]
+
+    def offer(self, sender, ttl=None):
+        return self._run("pq", "offer", "--for", sender, *_ttl(ttl))
+
+    def inspect(self, recipient, offer):
+        payload = offer if isinstance(offer, str) else _json(offer)
+        return self._run("pq", "inspect", "--from", recipient, payload=payload)
+
+    def seal(self, recipient, body, offer_file, ttl=None):
+        """Consume a verified offer at a path chosen by the local application."""
+        return self._run(
+            "pq",
+            "seal",
+            "--to",
+            recipient,
+            "--offer",
+            os.fspath(offer_file),
+            *_ttl(ttl),
+            payload=_json(body),
+            packet=True,
+        )
+
+    def open(self, sender, packet):
+        return self._run("pq", "open", "--from", sender, payload=packet)
+
+    def forget(self, offer_id):
+        return self._run("pq", "forget", "--id", offer_id)["forgotten"]
+
+    def prune(self):
+        return self._run("pq", "prune")["removed"]
 
 
 class _Relay:

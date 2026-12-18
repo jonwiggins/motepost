@@ -10,7 +10,7 @@ Imagine a worker that can write a file but cannot open a socket, a scheduler wit
 | What must stay online? | Nothing for offline packets. For asynchronous Internet delivery, use independently operated mailboxes. | No automatic peer lookup or federation. |
 | How do agents reach it? | A Go executable, JSON on standard streams, optional scoped MCP, small Python and Node adapters. | Subprocess startup costs apply to the adapters. |
 | How do different models agree? | A small JSON body, flexible application data, binary parts with readable fallback. | Base64 increases binary size. Exact semantics require agreement. |
-| What holds session state? | Each packet stands alone. Local inbox files serve as replay records. | No forward secrecy. The host must protect state, enforce quotas and prune. |
+| What holds session state? | V1 retains encrypted mail. V2 uses a signed, one-time key per packet. | V1 lacks forward secrecy. V2 trades recovery for key deletion. Both require private local state. |
 
 ## What we tried
 
@@ -22,6 +22,6 @@ Several reviewers favored CBOR for compact binary exchange. JSON won for the fir
 
 ## Extensions
 
-Add a transport by moving the exact packet bytes. Add an application vocabulary under `data` with a namespace and explicit version. Design for a peer that can only read the fallback. Plan a new wire version for cipher suite changes, sessions, larger streaming objects or incompatible envelope changes. Never silently negotiate down on a failed verification.
+Add a transport by moving the exact packet bytes. Add an application vocabulary under `data` with a namespace and explicit version. Design for a peer that can only read the fallback. The [PQ profile](pq.md) demonstrates a separate wire version. Plan a new wire version for cipher suite changes, sessions, larger streaming objects or incompatible envelope changes. Never silently negotiate down on a failed verification.
 
 For high-value long-lived conversations, evaluating a vetted ratcheting protocol, secure key storage and independent security review takes priority over adding more transports. Multi-device recovery, rotation and offline delivery need to be designed and tested together.

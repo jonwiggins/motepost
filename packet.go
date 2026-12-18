@@ -1,6 +1,6 @@
 // Package motepost seals and verifies one-to-one messages. Callers must pin
-// peer addresses independently and persist replay state before acting on mail.
-// The motepost CLI handles replay protection and encrypted inbox storage.
+// peer addresses independently. Use LoadPQ for the one-time hybrid profile
+// or LoadInbox for the recoverable v1 inbox. Both persist state locally.
 package motepost
 
 import (
@@ -121,6 +121,7 @@ type Message struct {
 	Created int64          `json:"created"`
 	Expires int64          `json:"expires"`
 	Body    jsontext.Value `json:"body"`
+	OfferID string         `json:"offer_id,omitempty"`
 }
 
 // ValidID reports whether id is a lowercase, 128-bit hex identifier.
@@ -146,7 +147,7 @@ func (i *Identity) Seal(to string, body []byte, ttl int, now time.Time) (string,
 	}
 	var id [16]byte
 	rand.Read(id[:])
-	m := Message{1, hex.EncodeToString(id[:]), i.Address(), to, now.Unix(), now.Unix() + int64(ttl), body}
+	m := Message{1, hex.EncodeToString(id[:]), i.Address(), to, now.Unix(), now.Unix() + int64(ttl), body, ""}
 	raw, err := json.Marshal(m)
 	if err != nil {
 		return "", ErrBody
@@ -182,6 +183,11 @@ func (i *Identity) Verify(from, packet string, now time.Time) (*Message, error) 
 	}
 	sig, raw := p[:ed25519.SignatureSize], p[ed25519.SignatureSize:]
 	if !ed25519.Verify(peer, append([]byte(signDomain), raw...), sig) {
+		return nil, ErrPacket
+	}
+	// v1 has exactly seven fields. Do not accept a v2 extension, even if null.
+	var fields map[string]jsontext.Value
+	if json.Unmarshal(raw, &fields) != nil || len(fields) != 7 {
 		return nil, ErrPacket
 	}
 	var m Message

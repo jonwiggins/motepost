@@ -17,7 +17,7 @@ import (
 const route = "/v1/packets"
 
 func validPacket(packet []byte) bool {
-	if len(packet) <= 4 || len(packet) > maxPacket || !bytes.HasPrefix(packet, []byte("mp1.")) ||
+	if len(packet) <= 4 || len(packet) > maxPacket || !(bytes.HasPrefix(packet, []byte("mp1.")) || bytes.HasPrefix(packet, []byte("mp2."))) ||
 		bytes.ContainsAny(packet, "\r\n") {
 		return false
 	}
@@ -53,8 +53,13 @@ func NewServer(root string) (http.Handler, error) {
 		if !privateDir(dir) || !privateDir(box.dir) {
 			return nil, errConfig
 		}
-		for role, prefix := range map[string]string{"read": readPrefix, "write": writePrefix} {
-			h, err := privateFile(filepath.Join(dir, role+".sha256"))
+		for role, prefix := range map[string]string{"read": readPrefix, "write": writePrefix, "view": viewPrefix} {
+			hashPath := filepath.Join(dir, role+".sha256")
+			// Existing v1 boxes predate view grants.
+			if _, e := os.Lstat(hashPath); role == "view" && errors.Is(e, os.ErrNotExist) {
+				continue
+			}
+			h, err := privateFile(hashPath)
 			if err != nil || len(h) != 32 || s[[32]byte(h)].box != nil {
 				return nil, errConfig
 			}
@@ -77,6 +82,9 @@ func NewServer(root string) (http.Handler, error) {
 func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if serveDiscovery(w, r) {
+		return
+	}
 	id, single := strings.CutPrefix(r.URL.Path, route+"/")
 	if !single {
 		id = ""
@@ -94,7 +102,7 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	access := s[sha256.Sum256([]byte(token))]
 	if !ok || len(r.Header.Values("Authorization")) != 1 || access.box == nil ||
-		!validToken(token, access.prefix) || post != (access.prefix == writePrefix) {
+		!validToken(token, access.prefix) || post != (access.prefix == writePrefix) || (access.prefix == viewPrefix && r.Method != http.MethodGet) {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		w.WriteHeader(http.StatusUnauthorized)
 		return

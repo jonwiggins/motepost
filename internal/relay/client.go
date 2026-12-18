@@ -48,7 +48,7 @@ func NewClient(origin, tokenFile string) (*Client, error) {
 	}
 	raw, err := privateFile(tokenFile)
 	token := strings.TrimSuffix(string(raw), "\n")
-	if err != nil || !(validToken(token, readPrefix) || validToken(token, writePrefix)) {
+	if err != nil || !(validToken(token, readPrefix) || validToken(token, viewPrefix) || validToken(token, writePrefix)) {
 		return nil, errors.New("invalid or insecure relay token file")
 	}
 	// One request per CLI invocation. Avoid logging unsolicited idle data
@@ -75,10 +75,13 @@ func NewClient(origin, tokenFile string) (*Client, error) {
 // CanWrite reports the role claimed by the token. The relay checks its validity.
 func (c *Client) CanWrite() bool { return strings.HasPrefix(c.token, writePrefix) }
 
+// CanAck distinguishes a full reader from a GET-only viewer.
+func (c *Client) CanAck() bool { return strings.HasPrefix(c.token, readPrefix) }
+
 // Only fixed local errors leave this boundary. Do not echo untrusted status
 // lines, error bodies, redirect locations or wrapped transport errors.
 func (c *Client) request(method, path string, packet []byte, want, limit int) ([]byte, error) {
-	if (method == http.MethodPost) != c.CanWrite() {
+	if (method == http.MethodPost) != c.CanWrite() || method == http.MethodDelete && !c.CanAck() {
 		return nil, ErrUnauthorized
 	}
 	r, err := http.NewRequest(method, c.origin+route+path, bytes.NewReader(packet))

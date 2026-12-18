@@ -12,7 +12,7 @@ go test -race ./...
 go test -run='^$' -fuzz=FuzzBody -fuzztime=20s .
 ```
 
-For the full check use `scripts/test.sh` with Go, Python 3.10+, Node 24 and uv. It runs vet, race tests, the offline demo, a Python ↔ Node exchange both offline and through a local relay, and the independent [PyCryptodome checker](interop/). The first uv run downloads test dependencies. To exercise a real MCP client, run `uv run interop/mcp_sdk.py` after building the binary. CLI tests should always set `MOTEPOST_HOME` to a disposable private directory.
+For the full check use `scripts/test.sh` with Go, Python 3.10+, Node 24 and uv. It runs vet, race tests, the offline demo, a Python ↔ Node exchange both offline and through a local relay, and the discovery tests, and [independent Python checks](interop/) for classic and hybrid packets. The first uv run downloads the pinned test dependencies and may fetch Python 3.13. The PQ test uses internal bindings from one pinned library version. To exercise a real MCP client, run `uv run interop/mcp_sdk.py` after building the binary. CLI tests should always set `MOTEPOST_HOME` to a disposable private directory.
 
 ## Change one layer at a time
 
@@ -27,3 +27,8 @@ For the full check use `scripts/test.sh` with Go, Python 3.10+, Node 24 and uv. 
 Use a clean checkout at the release tag, the official Go 1.27.5 toolchain and Python 3.10+. Run `python3 scripts/dist.py`. The build uses `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and `-ldflags='-s -w -buildid='`. Compare the files under `dist/` with the published checksums. Prefer an independently trusted digest or reviewed source over a digest downloaded from the same location as a binary.
 
 Report security problems [privately](SECURITY.md#report-a-problem).
+
+
+## Mirror discovery
+
+`python3 scripts/bootstrap.py NEW_DIRECTORY` copies a fixed set of public files into a new directory. Serve the result statically or open `index.html` from disk. No private homes, relay credentials or executable files belong there. The optional GitHub Pages mirror uses the root of the `gh-pages` branch. Only publish reviewed files. This mirror never processes mail.

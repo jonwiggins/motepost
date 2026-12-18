@@ -1,4 +1,4 @@
-package store
+package motepost
 
 import (
 	"errors"
@@ -9,27 +9,25 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	mp "github.com/jonwiggins/motepost"
 )
 
 func TestConcurrentInitAndAccept(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "home")
-	if _, err := Load(home, false); !errors.Is(err, ErrMissing) {
+	if _, err := LoadInbox(home, false); !errors.Is(err, ErrMissing) {
 		t.Fatal(err)
 	}
 	const n = 12
-	results := make(chan *Store, n)
+	results := make(chan *Inbox, n)
 	for range n {
 		go func() {
-			s, err := Load(home, true)
+			s, err := LoadInbox(home, true)
 			if err != nil {
 				t.Error(err)
 			}
 			results <- s
 		}()
 	}
-	var stores []*Store
+	var stores []*Inbox
 	for range n {
 		s := <-results
 		if s == nil {
@@ -40,7 +38,7 @@ func TestConcurrentInitAndAccept(t *testing.T) {
 		}
 		stores = append(stores, s)
 	}
-	a, err := mp.NewIdentity()
+	a, err := NewIdentity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +68,7 @@ func TestConcurrentInitAndAccept(t *testing.T) {
 	}
 	id := <-ids
 	// Simulate losing all stdout after acceptance, restarting and retrying.
-	b, err := Load(home, false)
+	b, err := LoadInbox(home, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,13 +91,13 @@ func TestConcurrentInitAndAccept(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := now.Add(time.Minute)
-	if _, err := b.Read(a.Address(), id, after); !errors.Is(err, mp.ErrExpired) {
+	if _, err := b.Read(a.Address(), id, after); !errors.Is(err, ErrExpired) {
 		t.Fatal(err)
 	}
 	if n, err := b.Prune(a.Address(), after); err != nil || n != 1 {
 		t.Error(n, err)
 	}
-	if _, err := b.Accept(a.Address(), p, after); !errors.Is(err, mp.ErrExpired) {
+	if _, err := b.Accept(a.Address(), p, after); !errors.Is(err, ErrExpired) {
 		t.Fatal(err)
 	}
 }
@@ -110,7 +108,7 @@ func TestRefuseUnsafeState(t *testing.T) {
 	}
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
-	s, err := Load(home, true)
+	s, err := LoadInbox(home, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +116,7 @@ func TestRefuseUnsafeState(t *testing.T) {
 	if err := os.Chmod(key, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(home, true); !errors.Is(err, ErrPrivate) {
+	if _, err := LoadInbox(home, true); !errors.Is(err, ErrPrivate) {
 		t.Errorf("public file: %v", err)
 	}
 	if err := os.Chmod(key, 0600); err != nil {
@@ -127,7 +125,7 @@ func TestRefuseUnsafeState(t *testing.T) {
 	if err := os.WriteFile(key, []byte("truncated"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(home, true); !errors.Is(err, mp.ErrKey) {
+	if _, err := LoadInbox(home, true); !errors.Is(err, ErrKey) {
 		t.Errorf("overwrote key: %v", err)
 	}
 	if s.Address() == "" {
@@ -137,7 +135,7 @@ func TestRefuseUnsafeState(t *testing.T) {
 	if err := os.Symlink(home, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(link, false); !errors.Is(err, ErrPrivate) {
+	if _, err := LoadInbox(link, false); !errors.Is(err, ErrPrivate) {
 		t.Errorf("symlink: %v", err)
 	}
 }

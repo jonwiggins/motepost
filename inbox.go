@@ -1,6 +1,4 @@
-// Package store keeps a local identity and a ciphertext-only inbox. Each
-// accepted packet doubles as its own durable replay reservation.
-package store
+package motepost
 
 import (
 	"crypto/sha256"
@@ -11,8 +9,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
-
-	mp "github.com/jonwiggins/motepost"
 )
 
 var (
@@ -22,8 +18,9 @@ var (
 	ErrNotFound = errors.New("no such inbox message for this peer")
 )
 
-type Store struct {
-	*mp.Identity
+// Inbox is the v1 ciphertext store. Each accepted packet is its own replay record.
+type Inbox struct {
+	*Identity
 	home string
 }
 
@@ -74,7 +71,8 @@ func publish(path string, data []byte) error {
 	return syncDir(dir)
 }
 
-func Load(home string, create bool) (*Store, error) {
+// LoadInbox opens the private v1 home and optionally provisions a new identity.
+func LoadInbox(home string, create bool) (*Inbox, error) {
 	if create {
 		if err := os.MkdirAll(home, 0700); err != nil {
 			return nil, err
@@ -91,7 +89,7 @@ func Load(home string, create bool) (*Store, error) {
 		if !create {
 			return nil, ErrMissing
 		}
-		key, err := mp.NewIdentity()
+		key, err := NewIdentity()
 		if err != nil {
 			return nil, err
 		}
@@ -112,11 +110,11 @@ func Load(home string, create bool) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	identity, err := mp.ParseIdentity(raw)
+	identity, err := ParseIdentity(raw)
 	if err != nil {
 		return nil, err
 	}
-	return &Store{identity, home}, nil
+	return &Inbox{identity, home}, nil
 }
 
 func read(path string, limit int64) ([]byte, error) {
@@ -128,12 +126,12 @@ func read(path string, limit int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, limit+1))
 }
 
-func (s *Store) dir(from string) string {
+func (s *Inbox) dir(from string) string {
 	h := sha256.Sum256([]byte(from))
 	return filepath.Join(s.home, "inbox-"+hex.EncodeToString(h[:]))
 }
 
-func (s *Store) Accept(from, packet string, now time.Time) (*mp.Message, error) {
+func (s *Inbox) Accept(from, packet string, now time.Time) (*Message, error) {
 	m, err := s.Verify(from, packet, now)
 	if err != nil {
 		return nil, err
@@ -150,7 +148,7 @@ func (s *Store) Accept(from, packet string, now time.Time) (*mp.Message, error) 
 	}
 	err = publish(filepath.Join(dir, m.ID), []byte(packet))
 	if errors.Is(err, os.ErrExist) {
-		return &mp.Message{ID: m.ID}, ErrReplay
+		return &Message{ID: m.ID}, ErrReplay
 	}
 	if err != nil {
 		return nil, err
@@ -158,8 +156,8 @@ func (s *Store) Accept(from, packet string, now time.Time) (*mp.Message, error) 
 	return m, nil
 }
 
-func (s *Store) Read(from, id string, now time.Time) (*mp.Message, error) {
-	if !mp.ValidID(id) {
+func (s *Inbox) Read(from, id string, now time.Time) (*Message, error) {
+	if !ValidID(id) {
 		return nil, ErrNotFound
 	}
 	dir := s.dir(from)
@@ -176,19 +174,19 @@ func (s *Store) Read(from, id string, now time.Time) (*mp.Message, error) {
 		}
 		return nil, err
 	}
-	data, err := read(path, mp.MaxPacket)
+	data, err := read(path, MaxPacket)
 	if err != nil {
 		return nil, err
 	}
 	m, err := s.Verify(from, string(data), now)
 	if err == nil && m.ID != id {
-		return nil, mp.ErrPacket
+		return nil, ErrPacket
 	}
 	return m, err
 }
 
 // Prune only authenticated, expired packets. Never remove live replay state.
-func (s *Store) Prune(from string, now time.Time) (int, error) {
+func (s *Inbox) Prune(from string, now time.Time) (int, error) {
 	dir := s.dir(from)
 	if err := private(dir, true); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -203,14 +201,14 @@ func (s *Store) Prune(from string, now time.Time) (int, error) {
 	count := 0
 	var firstErr error
 	for _, e := range entries {
-		if !mp.ValidID(e.Name()) {
+		if !ValidID(e.Name()) {
 			continue
 		}
 		_, err := s.Read(from, e.Name(), now)
 		if errors.Is(err, ErrNotFound) || err == nil {
 			continue
 		}
-		if !errors.Is(err, mp.ErrExpired) {
+		if !errors.Is(err, ErrExpired) {
 			if firstErr == nil {
 				firstErr = err
 			}

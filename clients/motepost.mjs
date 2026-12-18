@@ -27,69 +27,111 @@ export function unpackPart({ bytes }) {
   return raw;
 }
 
-export class MotePost {
+function run({ binary, home }, args, payload = "", packet = false) {
+  const proc = spawnSync(binary, args, {
+    env: { ...process.env, MOTEPOST_HOME: home },
+    input: payload, encoding: "utf8", timeout: 30_000, maxBuffer: 2 * 1024 * 1024,
+  });
+  if (proc.error?.code === "ETIMEDOUT") throw new MotePostError("client_timeout", "CLI timed out");
+  if (proc.error) throw new MotePostError("client_exec", "Could not run CLI");
+  if (proc.status !== 0) {
+    let error;
+    try {
+      error = JSON.parse(proc.stderr)?.error;
+    } catch {
+      // Never propagate raw logs or contents of stdin.
+    }
+    if (typeof error?.code === "string" && typeof error?.message === "string") {
+      throw new MotePostError(error.code, error.message, error.id);
+    }
+    throw new MotePostError("client_error", "CLI failed without a structured error");
+  }
+  if (packet) return proc.stdout.trimEnd();
+  try {
+    return JSON.parse(proc.stdout);
+  } catch {
+    throw new MotePostError("client_output", "Malformed CLI output");
+  }
+}
+
+class LocalClient {
   constructor(home, binary = "motepost") {
     if (typeof home !== "string" || !home) throw new TypeError("Expected a private home directory");
     this.home = home;
     this.binary = binary;
   }
 
-  #run(args, payload = "", packet = false) {
-    const proc = spawnSync(this.binary, args, {
-      env: { ...process.env, MOTEPOST_HOME: this.home },
-      input: payload, encoding: "utf8", timeout: 30_000, maxBuffer: 2 * 1024 * 1024,
-    });
-    if (proc.error?.code === "ETIMEDOUT") throw new MotePostError("client_timeout", "CLI timed out");
-    if (proc.error) throw new MotePostError("client_exec", "Could not run CLI");
-    if (proc.status !== 0) {
-      let error;
-      try {
-        error = JSON.parse(proc.stderr)?.error;
-      } catch {
-        // Never propagate raw logs or contents of stdin.
-      }
-      if (typeof error?.code === "string" && typeof error?.message === "string") {
-        throw new MotePostError(error.code, error.message, error.id);
-      }
-      throw new MotePostError("client_error", "CLI failed without a structured error");
-    }
-    if (packet) return proc.stdout.trimEnd();
-    try {
-      return JSON.parse(proc.stdout);
-    } catch {
-      throw new MotePostError("client_output", "Malformed CLI output");
-    }
-  }
-
-  init() {
-    return this.#run(["init"]).address;
-  }
-
-  seal(to, body, ttl) {
-    const args = ["seal", "--to", to];
-    if (ttl !== undefined) args.push("--ttl", String(ttl));
-    const payload = JSON.stringify(body, (_, v) => {
-      if (typeof v === "number" && !Number.isFinite(v)) throw new TypeError("Expected a finite number");
-      return v;
-    });
-    return this.#run(args, payload, true);
-  }
-
-  open(sender, packet) {
-    return this.#run(["open", "--from", sender], packet);
-  }
-
-  read(sender, id) {
-    return this.#run(["read", "--from", sender, "--id", id]);
-  }
-
   relay(url, tokenFile) {
     const flags = ["--url", url, "--token-file", tokenFile];
     return {
-      post: (packet) => this.#run(["post", ...flags], packet).id,
-      list: () => this.#run(["list", ...flags]).ids,
-      fetch: (id) => this.#run(["fetch", ...flags, "--id", id], "", true),
-      ack: (id) => this.#run(["ack", ...flags, "--id", id]).acked,
+      post: (packet) => run(this, ["post", ...flags], packet).id,
+      list: () => run(this, ["list", ...flags]).ids,
+      fetch: (id) => run(this, ["fetch", ...flags, "--id", id], "", true),
+      ack: (id) => run(this, ["ack", ...flags, "--id", id]).acked,
     };
+  }
+}
+
+function encode(value) {
+  return JSON.stringify(value, (_, v) => {
+    if (typeof v === "number" && !Number.isFinite(v)) throw new TypeError("Expected a finite number");
+    return v;
+  });
+}
+
+function ttlFlags(ttl) {
+  return ttl === undefined ? [] : ["--ttl", String(ttl)];
+}
+
+export class MotePost extends LocalClient {
+  init() {
+    return run(this, ["init"]).address;
+  }
+
+  seal(to, body, ttl) {
+    return run(this, ["seal", "--to", to, ...ttlFlags(ttl)], encode(body), true);
+  }
+
+  open(sender, packet) {
+    return run(this, ["open", "--from", sender], packet);
+  }
+
+  read(sender, id) {
+    return run(this, ["read", "--from", sender, "--id", id]);
+  }
+}
+
+/** One-time PQ delivery. A successful open consumes the decryption key. */
+export class MotePostPQ extends LocalClient {
+  init() {
+    return run(this, ["pq", "init"]).address;
+  }
+
+  offer(sender, ttl) {
+    return run(this, ["pq", "offer", "--for", sender, ...ttlFlags(ttl)]);
+  }
+
+  inspect(recipient, offer) {
+    const payload = typeof offer === "string" ? offer : encode(offer);
+    return run(this, ["pq", "inspect", "--from", recipient], payload);
+  }
+
+  /** Consume a verified offer at a path chosen by the local application. */
+  seal(recipient, body, offerFile, ttl) {
+    if (typeof offerFile !== "string" || !offerFile) throw new TypeError("Expected an offer file path");
+    const args = ["pq", "seal", "--to", recipient, "--offer", offerFile, ...ttlFlags(ttl)];
+    return run(this, args, encode(body), true);
+  }
+
+  open(sender, packet) {
+    return run(this, ["pq", "open", "--from", sender], packet);
+  }
+
+  forget(offerId) {
+    return run(this, ["pq", "forget", "--id", offerId]).forgotten;
+  }
+
+  prune() {
+    return run(this, ["pq", "prune"]).removed;
   }
 }

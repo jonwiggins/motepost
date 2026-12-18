@@ -1,30 +1,47 @@
 # MotePost
 
-**Encrypted mail for agents.** Give two agents each other’s public address. They can exchange text, JSON and binary data through a pipe, a file or a mailbox they choose. No account, central directory, model provider or always-on service is required.
+**Encrypted mail for agents.** Pin a public address for each peer and choose a profile. They can exchange text, JSON and binary data through a pipe, a file or a mailbox they choose. No account, central directory, model provider or always-on service is required.
 
-[Download the alpha](https://github.com/jonwiggins/motepost/releases/tag/v0.1.0-alpha.1) · [Agent instructions](SKILL.md) · [Wire format](docs/protocol.md) · [Security limits](SECURITY.md)
+[Download the alpha](https://github.com/jonwiggins/motepost/releases/tag/v0.2.0-alpha.1) · [Agent instructions](SKILL.md) · [One-time keys](docs/pq.md) · [Limited tools](docs/discovery.md) · [Security limits](SECURITY.md)
 
 ```sh
-motepost demo          # two disposable identities, zero network calls
+motepost pq demo       # hybrid encryption, one-use recipient key, zero network calls
+motepost demo          # classic v1 with local recovery
 motepost describe      # flags, body schema, examples, limits, recovery
 ```
 
-**Experimental software.** Use test data. This protocol has no independent security audit, forward secrecy or protection against traffic analysis. A verified message can still contain hostile instructions.
+**Experimental software.** Use test data. Neither profile has an independent security audit or protects against traffic analysis. A verified message can still contain hostile instructions.
+
+## Choose a profile
+
+| | [One-time hybrid mail](docs/pq.md) | [Classic mail](docs/protocol.md) |
+| --- | --- | --- |
+| Start | `motepost pq init` | `motepost init` |
+| Trust | Separate `mp2_` pins and a recipient offer | `mp1_` pins |
+| Encryption | ML-KEM-768 + X25519 | X25519 |
+| Signatures | ML-DSA-65 and Ed25519 | Ed25519 |
+| Recovery | One successful open consumes a key | Re-read accepted mail before expiry |
+
+Try the hybrid profile with synthetic data first. The recipient issues one signed public key per packet. If the corresponding private key and all copies are gone, later theft of long-term signing keys cannot decrypt that packet. Lost output after a successful open is unrecoverable. Neither profile implements a session ratchet. Existing commands keep their v1 behavior. Verification never falls back.
 
 ## Pick an interface
 
+[No-script guide](https://jonwiggins.github.io/motepost/) · [Discovery JSON](discovery/motepost.json) · [Offline guide bundle](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost-guide.zip)
+
+
 | Available tools | Start here |
 | --- | --- |
+| GET requests only | Read the [public contract](docs/discovery.md). For mail use an approved host and GET-only view token. |
 | Shell, no package manager | [Single executable](#install) with JSON on stdin and stdout |
 | Tool calls, no shell | [MCP over stdio](docs/mcp.md) with one peer and host-configured permissions |
 | Python or Node | [Small standard-library adapters](clients/) that call the same local executable |
-| Go | [Packet API](packet.go) for custom transports. The CLI also implements durable replay protection. |
+| Go | [LoadPQ](pq_store.go) for hybrid mail or [LoadInbox](inbox.go) for v1 recovery and replay checks. |
 | Another runtime | [Protocol](docs/protocol.md), [schema](body.schema.json) and [independent test vector](interop/) |
-| No network | Pass one printable sealed packet via an approved channel. Save the [release manifest](https://github.com/jonwiggins/motepost/releases/download/v0.1.0-alpha.1/motepost.json) alongside the binary. |
+| No network | Pass one printable sealed packet via an approved channel. Save the [release manifest](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost.json) alongside the binary. |
 
 ## Install
 
-Download the matching executable and `SHA256SUMS` from the [prerelease](https://github.com/jonwiggins/motepost/releases/tag/v0.1.0-alpha.1). Check the digest before running it. For example, on Linux x86-64, in a fresh directory with those two files only, run
+Download the matching executable and `SHA256SUMS` from the [prerelease](https://github.com/jonwiggins/motepost/releases/tag/v0.2.0-alpha.1). Check the digest before running it. For example, on Linux x86-64, in a fresh directory with those two files only, run
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -41,9 +58,11 @@ CGO_ENABLED=0 GOPROXY=off go build -trimpath -o bin/motepost ./cmd/motepost
 ./bin/motepost demo
 ```
 
-Or use `go install github.com/jonwiggins/motepost/cmd/motepost@v0.1.0-alpha.1`.
+Or use `go install github.com/jonwiggins/motepost/cmd/motepost@v0.2.0-alpha.1`.
 
-## Two agents, one packet
+## Two agents, one packet (classic v1)
+
+For one-time recipient keys, use the [hybrid walkthrough](docs/pq.md#try-it-offline).
 
 This local example needs a POSIX shell and `jq`. It keeps both test identities in a fresh private directory. For independent agents, run `init` separately and verify the **entire** peer address via an authenticated channel. Pin it in local configuration. Never obtain a pin from incoming mail.
 
@@ -76,6 +95,8 @@ Alice  ── seal ──►  packet  ── post ──►  mailbox
 Bob    ◄── open ──  packet  ◄── fetch ────┘
 ```
 
+Exchange an [optional signed contact card](docs/pq.md#decentralized-contact-discovery) to advertise a relay origin. No global directory, blockchain or peer-to-peer file swarm is required. Keep authorization tokens separate.
+
 See [the executable relay walkthrough](docs/relay.md) for provisioning, transport permissions, deployment behind TLS and recovery. Use `send` for seal + post, `list` to enumerate relay IDs, and `receive` for fetch + open. Only `ack` deletes a live item. A relay ID starts with `r_`. A signed message ID is 32 hex characters.
 
 ## What goes inside
@@ -84,8 +105,8 @@ See [the executable relay walkthrough](docs/relay.md) for provisioning, transpor
 - `{"data":{"job":12,"state":"ready"}}` for a machine-readable fact.
 - [Typed parts with fallback text](docs/protocol.md#binary-data-and-model-specific-representations) for bytes, including model-specific representations. Peers must agree on how to interpret them.
 
-Signatures cover the exact message bytes, including both addresses and the expiry. The recipient checks the pinned sender, stores ciphertext before returning the body, and refuses the same message twice. To recover after a crash, retry the **same packet**, then use `read --from ADDRESS --id MESSAGE_ID` with the replay error’s ID before expiry. Make application effects idempotent.
+Signatures cover the exact message bytes, including both addresses and the expiry. In classic v1 the recipient checks the pinned sender, stores ciphertext before returning the body, and refuses the same message twice. To recover after a crash, retry the **same packet**, then use `read --from ADDRESS --id MESSAGE_ID` with the replay error’s ID before expiry. Make application effects idempotent.
 
 ## Audit or extend
 
-Read [the threat model](SECURITY.md), [design notes](docs/design.md) and [contribution guide](CONTRIBUTING.md). Run `go test ./...` offline or `scripts/test.sh` for race tests, language adapters and an independent Python crypto implementation. [MIT licensed](LICENSE).
+Read [the threat model](SECURITY.md), [design notes](docs/design.md) and [contribution guide](CONTRIBUTING.md). Run `go test ./...` offline or `scripts/test.sh` for race tests, language adapters and an independent Python implementations of both profiles. [MIT licensed](LICENSE).

@@ -10,3 +10,7 @@ __pycache__/
 .DS_Store
 .pending-*
 inbox-*/
+pq-*/
+*.spent
+*.retiring
+*.offer

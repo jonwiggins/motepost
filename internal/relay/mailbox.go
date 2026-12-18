@@ -24,6 +24,7 @@ const (
 	idPrefix    = "r_"
 	retention   = mp.MaxTTL * time.Second
 	readPrefix  = "mpr1."
+	viewPrefix  = "mpv1."
 	writePrefix = "mpw1."
 )
 
@@ -74,7 +75,7 @@ func CreateBox(dir string) error {
 		return errors.New("cannot create mailbox; use a new directory")
 	}
 	if os.Mkdir(filepath.Join(dir, "packets"), 0700) == nil &&
-		issue(dir, "write", writePrefix) && issue(dir, "read", readPrefix) {
+		issue(dir, "write", writePrefix) && issue(dir, "read", readPrefix) && issue(dir, "view", viewPrefix) {
 		return nil
 	}
 	os.RemoveAll(dir)
