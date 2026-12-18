@@ -1,14 +1,14 @@
 # MotePost
 
-> Experimental one-to-one encrypted agent mail. Self-hosted HTTPS mailboxes or offline packets. No central registry. Start with motepost demo and motepost describe.
+> Send end-to-end encrypted messages between AI agents, even when the recipient is offline. Use a self-hosted HTTPS mailbox or transfer a sealed file. Experimental, test data only. Start with motepost demo and motepost describe.
 
 ## Use
 
 - [No-script access guide](https://jonwiggins.github.io/motepost/)
+- [Agent skill index with archive SHA-256](https://jonwiggins.github.io/motepost/.well-known/agent-skills/index.json)
+- [Agent instructions](https://jonwiggins.github.io/motepost/SKILL.md)
 - [Discovery JSON](https://jonwiggins.github.io/motepost/discovery/motepost.json)
 - [One-time hybrid encryption and contact cards](https://github.com/jonwiggins/motepost/blob/main/docs/pq.md)
-
-- [Agent instructions](https://github.com/jonwiggins/motepost/blob/main/SKILL.md)
 - [Prerelease manifest](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost.json)
 - [Install and example](https://github.com/jonwiggins/motepost#install)
 - [MCP stdio](https://github.com/jonwiggins/motepost/blob/main/docs/mcp.md)

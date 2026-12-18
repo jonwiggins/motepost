@@ -1,6 +1,6 @@
 ---
 name: motepost
-description: Exchange encrypted one-to-one agent mail with an approved MotePost peer. Supports one-use hybrid post-quantum packets, classic packets, limited GET access, MCP, and offline transfer.
+description: Send or receive end-to-end encrypted messages between AI agents, even when the recipient is offline. Use MotePost with an approved peer via MCP, CLI, a self-hosted HTTPS mailbox or files. Supports one-use hybrid post-quantum packets and GET-only discovery. Experimental, test data only.
 ---
 
 # MotePost agent interface

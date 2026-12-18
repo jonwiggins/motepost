@@ -5,9 +5,8 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-import zipfile
 
-from bootstrap import resources
+from bootstrap import guide_zip, resources
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
@@ -49,12 +48,7 @@ def main():
             print(target.name, target.stat().st_size, flush=True)
     # A deterministic offline guide. No executable, relay state or private credentials.
     bundle = out / "motepost-guide.zip"
-    with zipfile.ZipFile(bundle, "w") as archive:
-        for name, data in sorted(resources().items()):
-            entry = zipfile.ZipInfo(name)
-            entry.create_system = 3
-            entry.external_attr = 0o100644 << 16
-            archive.writestr(entry, data)
+    bundle.write_bytes(guide_zip(resources()))
     assets[bundle.name] = hashlib.sha256(bundle.read_bytes()).hexdigest()
     manifest = out / "motepost.json"
     contract.update(toolchain=toolchain, sha256=assets,

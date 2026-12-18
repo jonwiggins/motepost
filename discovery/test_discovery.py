@@ -1,11 +1,18 @@
-"""Offline checks for the standalone page, manifest and mirror layout."""
+"""Offline checks for the standalone page, manifest, skill and mirror layout."""
 
+import hashlib
 from html.parser import HTMLParser
+import io
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from urllib.parse import urljoin
+import xml.etree.ElementTree as ET
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT / "discovery"
@@ -14,12 +21,13 @@ REPO = "https://github.com/jonwiggins/motepost"
 
 
 class Page(HTMLParser):
-    def __init__(self):
+    def __init__(self, path=HERE / "index.html"):
         super().__init__()
         self.ids = []
         self.links = []
         self.active = []
-        self.feed((HERE / "index.html").read_text(encoding="utf-8"))
+        self.canonical = []
+        self.feed(path.read_text(encoding="utf-8"))
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -27,6 +35,8 @@ class Page(HTMLParser):
             self.ids.append(attrs["id"])
         if "href" in attrs:
             self.links.append(attrs["href"])
+        if tag == "link" and attrs.get("rel") == "canonical":
+            self.canonical.append(attrs["href"])
         if tag in {"script", "iframe", "form", "base"} or any(
             key.startswith("on") or key == "src" for key in attrs
         ):
@@ -57,6 +67,48 @@ class Discovery(unittest.TestCase):
         self.assertTrue(json.loads((HERE / INDEX["schema"]).read_bytes())["examples"])
         for resource in INDEX["resources"].values():
             self.assertTrue((ROOT / resource).is_file(), resource)
+
+    def test_skill_distribution(self):
+        builder = [sys.executable, ROOT / "scripts/bootstrap.py"]
+        base = "https://jonwiggins.github.io/motepost/"
+        index_path = ".well-known/agent-skills/index.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            mirror, site = Path(tmp) / "mirror", Path(tmp) / "site"
+            subprocess.run([*builder, mirror], check=True)
+            subprocess.run([*builder, "--pages", site], check=True)
+            self.assertFalse((mirror / "sitemap.xml").exists())
+            self.assertFalse(Page(mirror / "index.html").canonical)
+            page = Page(site / "index.html")
+            self.assertEqual(page.canonical, [base])
+            self.assertFalse(page.active)
+            self.assertIn(index_path, page.links)
+            self.assertIn("llms.txt", page.links)
+            sitemap = ET.parse(site / "sitemap.xml")
+            self.assertEqual([loc.text for loc in sitemap.findall(".//{*}loc")], [base])
+
+            index = site / index_path
+            self.assertEqual(index.read_bytes(), (mirror / index_path).read_bytes())
+            data = json.loads(index.read_bytes())
+            self.assertEqual(data["$schema"], "https://schemas.agentskills.io/discovery/0.2.0/schema.json")
+            skill, = data["skills"]
+            self.assertEqual(skill["type"], "archive")
+            self.assertEqual(skill["name"], "motepost")
+            self.assertRegex(skill["url"], r"^\./motepost-[0-9a-f]{64}\.zip$")
+            bundle = (index.parent / skill["url"]).read_bytes()
+            self.assertEqual(bundle, ((mirror / index_path).parent / skill["url"]).read_bytes())
+            digest = hashlib.sha256(bundle).hexdigest()
+            self.assertEqual(skill["digest"], "sha256:" + digest)
+            self.assertIn(digest, skill["url"])
+            with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+                guide = archive.read("SKILL.md").decode()
+                self.assertIn(f'description: {skill["description"]}\n', guide)
+                for path in [*INDEX["resources"].values(), "discovery/motepost.json"]:
+                    self.assertEqual(archive.read(path), (ROOT / path).read_bytes())
+                for entry in archive.infolist():
+                    self.assertEqual(entry.external_attr >> 16, 0o100644)
+                    self.assertNotIn("..", Path(entry.filename).parts)
+                    self.assertFalse(Path(entry.filename).is_absolute())
+                    self.assertNotIn(Path(entry.filename).suffix, {".token", ".key", ".packet", ".zip"})
 
     def test_links(self):
         tag = INDEX["tag"]

@@ -31,4 +31,8 @@ Report security problems [privately](SECURITY.md#report-a-problem).
 
 ## Mirror discovery
 
-`python3 scripts/bootstrap.py NEW_DIRECTORY` copies a fixed set of public files into a new directory. Serve the result statically or open `index.html` from disk. No private homes, relay credentials or executable files belong there. The optional GitHub Pages mirror uses the root of the `gh-pages` branch. Only publish reviewed files. This mirror never processes mail.
+`python3 scripts/bootstrap.py NEW_DIRECTORY` builds a static mirror from a fixed list of public files. Serve the directory, including `.well-known/`, or open `index.html` from disk. No private homes, relay credentials or executable files belong there. This mirror never processes mail.
+
+The build exposes `.well-known/agent-skills/index.json` relative to the site URL. The index links to a reproducible ZIP of the guides and includes its SHA-256 digest. A digest from the same origin detects corruption. Verify the publisher independently before trusting instructions. To check a mirror with the skills CLI, run `skills add https://example.org/motepost/ --list` with the actual mirror URL.
+
+For the upstream GitHub Pages site, add `--pages` to generate its canonical URL and sitemap. Publish the reviewed directory at the root of the `gh-pages` branch. Keep the preceding archive available while older indexes may still be cached.

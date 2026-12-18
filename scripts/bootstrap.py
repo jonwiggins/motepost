@@ -1,9 +1,14 @@
 """Build a public, read-only, mirrorable directory from an explicit allowlist."""
+import argparse
+import hashlib
+import io
 import json
 from pathlib import Path
-import sys
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+PAGES = "https://jonwiggins.github.io/motepost/"
+SKILLS = ".well-known/agent-skills"
 
 
 def resources():
@@ -27,12 +32,68 @@ def resources():
     return files
 
 
+def guide_zip(files):
+    """Use the same reproducible, non-executable guide for releases and skills."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data in sorted(files.items()):
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, data)
+    return buffer.getvalue()
+
+
+def website(pages=False):
+    files = resources()
+    bundle = guide_zip(files)
+    digest = hashlib.sha256(bundle).hexdigest()
+    # Keep the index and archive consistent across independently cached GETs.
+    name = f"motepost-{digest}.zip"
+    files[f"{SKILLS}/{name}"] = bundle
+    # SKILL.md declares two plain, single-line fields. Fail on format changes.
+    start, metadata, _ = files["SKILL.md"].decode().split("---\n", 2)
+    fields = dict(line.split(": ", 1) for line in metadata.splitlines())
+    if start or fields.get("name") != "motepost" or not fields.get("description", "").strip():
+        raise ValueError("invalid SKILL.md metadata")
+    index = {
+        "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+        "skills": [{
+            "name": fields["name"],
+            "description": fields["description"],
+            "type": "archive",
+            "url": f"./{name}",
+            "digest": f"sha256:{digest}",
+        }],
+    }
+    files[f"{SKILLS}/index.json"] = (json.dumps(index, indent=2) + "\n").encode()
+    page = files["index.html"].decode().replace(
+        json.loads(files["discovery/motepost.json"])["source_base"] + "SKILL.md", "SKILL.md"
+    ).replace(
+        "<footer>",
+        f'<footer>\n<a href="{SKILLS}/index.json">Agent skill index</a>\n'
+        '<a href="llms.txt">Documentation map</a>',
+    )
+    if pages:
+        page = page.replace("</head>", f'<link rel="canonical" href="{PAGES}">\n</head>')
+        files["sitemap.xml"] = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            f'  <url><loc>{PAGES}</loc></url>\n'
+            '</urlset>\n'
+        ).encode()
+    files["index.html"] = page.encode()
+    return files
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: python3 scripts/bootstrap.py NEW_DIRECTORY")
-    dest = Path(sys.argv[1])
-    dest.mkdir()
-    for name, content in resources().items():
-        path = dest / name
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--pages", action="store_true", help="add the upstream canonical URL and sitemap")
+    args = parser.parse_args()
+    files = website(pages=args.pages)
+    args.directory.mkdir()
+    for name, content in files.items():
+        path = args.directory / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
