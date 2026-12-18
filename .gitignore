@@ -1,0 +1,12 @@
+/bin/
+/dist/
+/.motepost/
+/boxes/
+*.key
+*.token
+*.packet
+__pycache__/
+.venv/
+.DS_Store
+.pending-*
+inbox-*/

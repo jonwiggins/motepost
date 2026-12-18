@@ -1,0 +1,116 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json/v2"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	mp "github.com/jonwiggins/motepost"
+	"github.com/jonwiggins/motepost/internal/relay"
+)
+
+func execute(t *testing.T, stdin string, args ...string) string {
+	t.Helper()
+	v, err := run(args, strings.NewReader(stdin))
+	if err != nil {
+		t.Fatal(args, err)
+	}
+	var out bytes.Buffer
+	if err := output(&out, v); err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+func field(t *testing.T, line, key string) string {
+	t.Helper()
+	var value object
+	if err := json.Unmarshal([]byte(line), &value); err != nil {
+		t.Fatal(err)
+	}
+	s, ok := value[key].(string)
+	if !ok || s == "" {
+		t.Fatalf("missing %s", key)
+	}
+	return s
+}
+
+func TestCommands(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("MOTEPOST_HOME", filepath.Join(temp, "agent"))
+	if v := execute(t, "", "demo"); !strings.Contains(v, `"ok":true`) {
+		t.Fatal(v)
+	}
+	if v := execute(t, "", "describe"); !strings.Contains(v, `"body_schema"`) {
+		t.Fatal(v)
+	}
+	addr := field(t, execute(t, "", "init"), "address")
+	if addr != field(t, execute(t, "", "init"), "address") {
+		t.Fatal("identity changed")
+	}
+	body := `{"text":"ping"}`
+	packet := execute(t, body, "seal", "--to", addr, "--ttl", "30")
+	id := field(t, execute(t, packet+"\r\n", "open", "--from", addr), "id")
+	if !mp.ValidID(id) {
+		t.Fatal("bad id")
+	}
+	if id != field(t, execute(t, "", "read", "--from", addr, "--id", id), "id") {
+		t.Fatal("wrong message")
+	}
+	execute(t, "", "prune", "--from", addr)
+	root := filepath.Join(temp, "boxes")
+	box := filepath.Join(root, "test")
+	execute(t, "", "mailbox", "--dir", box)
+	h, err := relay.NewServer(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	read, write := filepath.Join(box, "read.token"), filepath.Join(box, "write.token")
+	rid := field(t, execute(t, body, "send", "--url", srv.URL, "--token-file", write, "--to", addr), "id")
+	if !relay.ValidID(rid) || mp.ValidID(rid) {
+		t.Fatal("ambiguous handle")
+	}
+	if !strings.Contains(execute(t, "", "list", "--url", srv.URL, "--token-file", read), rid) {
+		t.Fatal("missing packet")
+	}
+	receive := []string{"receive", "--from", addr, "--id", rid, "--url", srv.URL, "--token-file", read}
+	v := execute(t, "", receive...)
+	if field(t, v, "relay_id") != rid || !mp.ValidID(field(t, v, "id")) {
+		t.Fatal(v)
+	}
+	_, err = run(receive, strings.NewReader(""))
+	f := classify(err)
+	if f.Code != "replay" || f.ID != field(t, v, "id") || f.RelayID != rid {
+		t.Fatal(f)
+	}
+	execute(t, "", "ack", "--id", rid, "--url", srv.URL, "--token-file", read)
+	if got := execute(t, "", "list", "--url", srv.URL, "--token-file", read); got != `{"ids":[]}` {
+		t.Fatal(got)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	t.Setenv("MOTEPOST_HOME", filepath.Join(t.TempDir(), "agent"))
+	addr := field(t, execute(t, "", "init"), "address")
+	for _, tc := range []struct{ args, input, code string }{
+		{"seal --to " + addr + " --to " + addr, "", "usage"},
+		{"open --from " + addr + " --url example", "", "usage"},
+		{"open --from " + addr, "SecretPayload", "invalid_packet"},
+		{"seal --to " + addr, `{"SecretPayload":"bad"}`, "invalid_body"},
+		{"seal --to " + addr, strings.Repeat("x", mp.MaxBody+1), "too_large"},
+		{"seal --to " + addr + " --ttl 0", `{"text":"a"}`, "invalid_ttl"},
+		{"receive --id " + strings.Repeat("a", 32) + " --from " + addr + " --url https://example.org --token-file x", "", "invalid_id"},
+		{"relay --dir x --listen 0.0.0.0:8765", "", "listen"},
+	} {
+		_, err := run(strings.Fields(tc.args), strings.NewReader(tc.input))
+		f := classify(err)
+		if err == nil || f.Code != tc.code || strings.Contains(f.Message, "SecretPayload") {
+			t.Error(tc.args, err, f.Code)
+		}
+	}
+}

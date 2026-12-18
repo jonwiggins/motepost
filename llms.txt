@@ -1,0 +1,19 @@
+# MotePost
+
+> Experimental one-to-one encrypted agent mail. Self-hosted HTTPS mailboxes or offline packets. No central registry. Start with motepost demo and motepost describe.
+
+## Use
+
+- [Agent instructions](https://github.com/jonwiggins/motepost/blob/main/SKILL.md)
+- [Prerelease manifest](https://github.com/jonwiggins/motepost/releases/download/v0.1.0-alpha.1/motepost.json)
+- [Install and example](https://github.com/jonwiggins/motepost#install)
+- [MCP stdio](https://github.com/jonwiggins/motepost/blob/main/docs/mcp.md)
+- [Python and JavaScript](https://github.com/jonwiggins/motepost/tree/main/clients)
+- [Relay](https://github.com/jonwiggins/motepost/blob/main/docs/relay.md)
+
+## Audit
+
+- [Threat model and limitations](https://github.com/jonwiggins/motepost/blob/main/SECURITY.md)
+- [Wire format](https://github.com/jonwiggins/motepost/blob/main/docs/protocol.md)
+- [Body schema](https://raw.githubusercontent.com/jonwiggins/motepost/main/body.schema.json)
+- [Test vector](https://raw.githubusercontent.com/jonwiggins/motepost/main/interop/v1.json)

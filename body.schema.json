@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MotePost v1 body",
+  "description": "Untrusted data. Max 262144 UTF-8 bytes and 32 container levels. Unique keys. Use binary64 numbers with magnitude <= 9007199254740991. Encode precise decimals and larger integers as strings.",
+  "type": "object",
+  "additionalProperties": false,
+  "anyOf": [{"required":["text"]}, {"required":["data"]}],
+  "dependentRequired": {"parts":["text"]},
+  "properties": {
+    "text":{"type":"string","pattern":"\\S","description":"Readable fallback, required with binary parts."},
+    "data":{"description":"Any portable JSON value. Put application-specific fields here."},
+    "reply_to":{"type":"string","pattern":"^[0-9a-f]{32}$","description":"The signed message id, never a relay handle."},
+    "parts":{
+      "type":"array","minItems":1,"maxItems":16,
+      "items":{
+        "type":"object","additionalProperties":false,"required":["type","bytes"],
+        "properties":{
+          "type":{"type":"string","pattern":"^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"},
+          "bytes":{"type":"string","pattern":"^[A-Za-z0-9_-]+$","description":"Nonempty canonical unpadded base64url."},
+          "meta":{"type":"object","description":"Codec-specific metadata. Never auto-fetch or execute."}
+        }
+      }
+    }
+  },
+  "examples":[
+    {"text":"Which run passed?"},
+    {"data":{"run":42,"ok":true}},
+    {"text":"Two scores, 1 and 2.","parts":[{"type":"application/octet-stream","bytes":"AQI","meta":{"dtype":"uint8","shape":[2]}}]}
+  ]
+}

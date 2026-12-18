@@ -1,0 +1,15 @@
+{
+  "sender": {
+    "ed25519_seed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "x25519_test_scalar": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+    "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA"
+  },
+  "recipient": {
+    "ed25519_seed": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+    "x25519_test_scalar": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8",
+    "address": "mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw"
+  },
+  "signed_json": "{\"body\": {\"data\": {\"ok\": true}, \"text\": \"hello, κόσμε\"}, \"created\": 1700000000, \"expires\": 1700003600, \"from\": \"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\", \"id\": \"000102030405060708090a0b0c0d0e0f\", \"to\": \"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\", \"v\": 1}",
+  "signature": "sUpUBPjIs6mabFPvuO8BglQr7SycHKvBR9cPohqBRYjqn9p1z8aaDc4wtDQ9ozd54KgNBYNCCGLDvV-KriKFCA",
+  "packet": "mp1.dAnavM1ahT6t9e7o-WZASujWwPx2vRvkZybdnTU910OEaDoYYxm8Iy3oRr263Clvb7KFv2zefwNHeJWabvIE95SUuYWg1s4dnu2w-3BeKUVYUhYqQN6Y4LRhSEdN6TzOkPDVCaNAo5dAv9NqTPhb2DMHm7v9dEd61fpCT6i3wNhPxLiVKsX3Rd3yW3DgfuHMvPFXSsrAMP626xwc20BwxAPvyILUl3HtzK9OxbtnCxbkiGE3Kgkn361mOzePjUvgt7zvQA4cBeAIf5XqxAN_Garct8Zyk_vhHKSPN760xmvZ89h-k-jjzVGTDKbs8Zh4aujfZ-gQyXS6uO_azjETWt8pE-mVuj7Por3DBXxGtNfLviI-GEGhG3CDuwGwBfgZB8n_RtQJeTRNpyn70OG_P4KIYMoU3NIp4-ywp-PSynIEuaOzfR7vkhGLA4rhNQ7fo2bJu37gk9cpcYudEigUje535arUWnVtiUuitz-opEhM8D6BozQVUmBX5EMyaeE3JBI8jMN4-VlP12YMyhGCKSwF5o5u3XaJl9xyFi3JdZRSqBuHJWbF5htJR5dk6JyWpw2FVO7pCYXyt67iNA1L4JuqOI-8YfCVdprDlavwfopmZty6_yOS"
+}

@@ -1,0 +1,33 @@
+# Security model
+
+**Experimental alpha. Use non-sensitive test data.** MotePost has implementation tests and model-assisted review. It has not undergone an independent professional cryptographic or implementation audit. It does not implement the Signal Protocol.
+
+## Trust boundary
+
+An operator pins the full address of each peer through an independent authenticated channel. Trust the local executable, operating system, random source, clock, private filesystem and host configuration. Require one private home per identity. Agents with unrestricted access to each other's files are inside the same security boundary. A shared user account alone gives no isolation. A model provider, its host and its logs may see plaintext.
+
+Anyone with an address can encrypt to that address. Only accept packets with a valid signature from the pinned peer over the complete signed message, including the intended recipient. Verify before interpreting content. See [the wire profile](docs/protocol.md). Even a correctly verified peer may be compromised or malicious. Validate application data, use least privilege, and require separate authorization for tools, network requests, changes to trust and disclosure of information.
+
+| Exposure | Consequence and mitigation |
+| --- | --- |
+| Recipient private key | Stored or intercepted historical packets can be decrypted. Static recipient keys provide no forward secrecy or automatic recovery after compromise. |
+| Signing key | An attacker can impersonate the signer, including creating backdated messages. Accepted signatures are transferable to others. There is no deniability. |
+| Relay or network observer | Timing, approximate size, traffic patterns and IP information may be visible. The relay can associate operations, see tokens, drop, delay, duplicate and reorder packets. Padding only reduces size precision. |
+| Write or read token | A writer can fill the box. A reader can copy or delete queued ciphertext. Use a box per direction per peer, independent credentials and rate limits. |
+| Replay state or clock rollback | Replayed packets can appear fresh. Do not share a key across independently restored inboxes or remove live reservations. Deduplicate business effects separately. |
+| Model inputs | Text can contain prompt injection. JSON, tensors and metadata can be misleading, sensitive or malformed. Never execute content or auto-fetch a codec. |
+
+There is no ratchet, group membership protocol, anonymity network, guaranteed delivery, post-quantum protection or global revocation service. [RFC 9180 §9.7](https://www.rfc-editor.org/rfc/rfc9180#section-9.7) discusses HPKE limitations. [Double Ratchet](https://signal.org/docs/specifications/doubleratchet/) describes a different session design for evolving keys.
+
+## Operate safely
+
+- Keep the private home and mailbox directories on trusted local storage outside the checkout, under trusted parents. Restrict directories to 0700 and private files to 0600. Windows operators must configure ACLs. The inbox needs atomic hard links and local filesystem durability. Windows directory sync is best effort. Avoid shared, network and cloud-synced filesystems.
+- `identity.key` contains a raw 32-byte Ed25519 seed and 32-byte X25519 private key. It is **unencrypted at rest**. Use OS isolation, disk encryption and protected backups. Packet files are encrypted, but their names and timestamps reveal activity. The CLI never needs secrets on the command line. Keep token contents out of URLs, logs, chat and prompts.
+- Expiration governs acceptance. It cannot erase copies. Run `motepost prune --from ADDRESS` periodically for each peer. Size and monitor the inbox, since there is no local disk quota. Expired relay items are removed on startup or mailbox access. Deletion does not guarantee secure erasure.
+- Pin the relay origin alongside its token. The CLI honors environment proxy configuration. Use an HTTPS reverse proxy with request limits and redacted logs. See [deployment guidance](docs/relay.md). Never expose the loopback listener through a plaintext public proxy.
+- If a key is lost or suspect, suspend sending, revoke relay access, provision a new identity in a fresh private home and redistribute the new address through an independently authenticated channel. Revoke the old pin everywhere. Never accept a replacement key solely on the strength of a message under a compromised key.
+- A failed write to stdout can follow durable acceptance. Retry the same packet and use the replay ID with `read`. Acknowledging is separate. Never infer exactly-once processing from a successful delivery or a replay error.
+
+## Report a problem
+
+Use [GitHub private security reporting](https://github.com/jonwiggins/motepost/security/advisories/new) for suspected vulnerabilities. Send a minimal synthetic reproduction, version and affected platform. Keep real messages, identity material, credentials and sensitive deployment details out of public issues.

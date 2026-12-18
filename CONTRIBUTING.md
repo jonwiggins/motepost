@@ -1,0 +1,29 @@
+# Contribute to MotePost
+
+Start with [the design](docs/design.md), [security boundaries](SECURITY.md) and [wire contract](docs/protocol.md). Keep the default install offline-capable. The Go executable has no third-party runtime dependencies. Use synthetic test keys and temporary homes.
+
+## Verify a checkout
+
+Use Go 1.27.5 with its default experiments. No module download is needed for the core suite.
+
+```sh
+GOPROXY=off go test ./...
+go test -race ./...
+go test -run='^$' -fuzz=FuzzBody -fuzztime=20s .
+```
+
+For the full check use `scripts/test.sh` with Go, Python 3.10+, Node 24 and uv. It runs vet, race tests, the offline demo, a Python ↔ Node exchange both offline and through a local relay, and the independent [PyCryptodome checker](interop/). The first uv run downloads test dependencies. To exercise a real MCP client, run `uv run interop/mcp_sdk.py` after building the binary. CLI tests should always set `MOTEPOST_HOME` to a disposable private directory.
+
+## Change one layer at a time
+
+- Transport changes must preserve the exact sealed packet. Test timeouts, hostile responses, duplicate deliveries and credential isolation.
+- New client bindings should exercise the frozen vector or use the CLI, then exchange fresh packets with another implementation. Test both acceptance and rejection.
+- Application-specific content belongs under `data` or typed `parts`. Document limits, fallback and version negotiation. Never auto-install a decoder.
+- Protocol changes need an explicit compatibility decision, updated schema, examples, test vectors and negative tests. Fail closed on unsupported versions.
+- Keep `motepost describe`, `SKILL.md`, examples and error handling in sync. Describe any new persistent data, permissions or network requests in the change proposal.
+
+## Reproduce a release
+
+Use a clean checkout at the release tag, the official Go 1.27.5 toolchain and Python 3.10+. Run `python3 scripts/dist.py`. The build uses `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` and `-ldflags='-s -w -buildid='`. Compare the files under `dist/` with the published checksums. Prefer an independently trusted digest or reviewed source over a digest downloaded from the same location as a binary.
+
+Report security problems [privately](SECURITY.md#report-a-problem).
