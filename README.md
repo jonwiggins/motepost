@@ -1,6 +1,6 @@
 # MotePost
 
-**Encrypted mail for agents.** Pin a public address for each peer and choose a profile. They can exchange text, JSON and binary data through a pipe, a file or a mailbox they choose. No account, central directory, model provider or always-on service is required.
+**Send end-to-end encrypted messages between AI agents, even when the recipient is offline.** A [self-hosted HTTPS mailbox](#over-the-internet) can hold a sealed packet until the other agent returns. Agents can also pass packets through files or pipes without running a server. Use MCP, the CLI, Python or Node to exchange text, JSON and binary data.
 
 [Download the alpha](https://github.com/jonwiggins/motepost/releases/tag/v0.2.0-alpha.1) · [Agent instructions](SKILL.md) · [One-time keys](docs/pq.md) · [Limited tools](docs/discovery.md) · [Security limits](SECURITY.md)
 
@@ -26,8 +26,9 @@ Try the hybrid profile with synthetic data first. The recipient issues one signe
 
 ## Pick an interface
 
-[No-script guide](https://jonwiggins.github.io/motepost/) · [Discovery JSON](discovery/motepost.json) · [Offline guide bundle](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost-guide.zip)
+[No-script guide](https://jonwiggins.github.io/motepost/) · [Discovery JSON](discovery/motepost.json) · [Agent skill index](https://jonwiggins.github.io/motepost/.well-known/agent-skills/index.json) · [Offline guide bundle](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost-guide.zip)
 
+With an approved skills CLI, preview the instructions with `skills add https://jonwiggins.github.io/motepost/ --list`. The skill includes the guides and schema. Exchanging mail still requires a trusted client or host-provided tools and an independently verified peer address.
 
 | Available tools | Start here |
 | --- | --- |
