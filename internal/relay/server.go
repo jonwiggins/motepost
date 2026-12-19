@@ -92,12 +92,12 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.RawPath != "" ||
 		!(r.URL.Path == route || single && ValidID(id)) {
-		w.WriteHeader(http.StatusNotFound)
+		refuse(w, r, http.StatusNotFound)
 		return
 	}
 	post := r.Method == http.MethodPost
 	if !(r.Method == http.MethodGet || post && !single || r.Method == http.MethodDelete && single) {
-		w.WriteHeader(http.StatusMethodNotAllowed)
+		refuse(w, r, http.StatusMethodNotAllowed)
 		return
 	}
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -105,7 +105,7 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok || len(r.Header.Values("Authorization")) != 1 || access.box == nil ||
 		!validToken(token, access.prefix) || post != (access.prefix == writePrefix) || (access.prefix == viewPrefix && r.Method != http.MethodGet) {
 		w.Header().Set("WWW-Authenticate", "Bearer")
-		w.WriteHeader(http.StatusUnauthorized)
+		refuse(w, r, http.StatusUnauthorized)
 		return
 	}
 	var packet []byte
@@ -142,6 +142,18 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reply(w, http.StatusOK, result)
 		}
 	}
+}
+
+// refuse answers a request that the relay will not act on. It first reads
+// the body the client is sending, up to the packet limit. A connection
+// closed on unread data is reset, and the reset can reach the client before
+// the answer does: the client then reports the relay as unavailable, not
+// the refusal. A client that waits for 100 Continue has sent no body yet.
+func refuse(w http.ResponseWriter, r *http.Request, status int) {
+	if r.Header.Get("Expect") == "" {
+		io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxPacket))
+	}
+	w.WriteHeader(status)
 }
 
 // reply states the length of the body. Left to itself, the server ends a
