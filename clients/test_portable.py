@@ -1446,6 +1446,22 @@ class WaitForMail(TempCase):
         self.assertEqual((done.returncode, json.loads(done.stderr)["error"]["code"]), (2, "not_initialized"))
 
 
+class ParentCheck(unittest.TestCase):
+    """Runs on every platform: on Windows the check must not use os.kill, which ends the process there."""
+
+    def test_checking_on_a_process_leaves_it_running(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            for _ in range(3):
+                self.assertIs(waiter._alive(child.pid), True)
+            self.assertIs(waiter._alive(os.getpid()), True)
+            self.assertIsNone(child.poll(), "the check ended the process")
+        finally:
+            child.kill()
+            child.wait()
+        self.assertIs(waiter._alive(child.pid), False)
+
+
 class ErrorText(unittest.TestCase):
     def test_no_error_quotes_its_input(self):
         marker = "PAYLOAD-MARKER"
@@ -1872,10 +1888,11 @@ class CommandLine(TempCase):
                 self.assertNotIn("id", fault)
         self.assertEqual(self.run_module(self.root / "absent", "seal", "--to", address, stdin=b"{}")[1]["code"],
                          "not_initialized")
-        os.chmod(home / "identity.key", 0o644)
-        self.assertEqual(self.run_module(home, "init")[1]["code"], "permissions")
-        self.assertEqual(self.run_module(home, "seal", "--to", address, "--ttl", "5", stdin=b'{"text":"x"}')[1]["code"],
-                         "permissions")
+        if os.name != "nt":  # Windows has no permission bits to refuse
+            os.chmod(home / "identity.key", 0o644)
+            self.assertEqual(self.run_module(home, "init")[1]["code"], "permissions")
+            self.assertEqual(self.run_module(home, "seal", "--to", address, "--ttl", "5", stdin=b'{"text":"x"}')[1]["code"],
+                             "permissions")
         status, out = self.run_module(home)
         described = json.loads(out)
         self.assertEqual((status, sorted(described["commands"])), (0, ["init", "open", "read", "seal"]))
