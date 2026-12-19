@@ -1781,6 +1781,10 @@ class Relay:
                     # This relay will never take the request as sent. A retry cannot help.
                     raise MotePostError("invalid_packet", "invalid relay packet")
                 raise MotePostError("unavailable", "relay unavailable")
+            if getattr(response, "length", 0) is None and not getattr(response, "chunked", False):
+                # The reply states no length and ends where the connection
+                # closes, so one that was cut would pass for a whole one.
+                raise MotePostError("invalid_response", "invalid relay response")
             body = b""
             # read1 returns after one read of the socket. read would wait for
             # the whole length, and a reply that trickles in could then hold

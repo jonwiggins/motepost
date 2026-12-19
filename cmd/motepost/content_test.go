@@ -203,8 +203,8 @@ func TestContentErrors(t *testing.T) {
 		{[]string{"body", "--text", "a", "--tensor", "int8=" + write(t, "f.json", []byte("[1.0]"))}, "", "invalid_body"},
 		{[]string{"body", "--text", "a", "--tensor", "uint8=" + write(t, "u.json", []byte("[256]"))}, "", "invalid_body"},
 		{[]string{"body", "--text", "a", "--tensor", "uint8=" + write(t, "m.json", []byte("[-1]"))}, "", "invalid_body"},
-		// One spelled with more than 800 characters. Go's parser would read this 1 as 1e-200.
-		{[]string{"body", "--text", "a", "--tensor", write(t, "long.json", []byte("[1"+strings.Repeat("0", 1000)+"e-1000]"))}, "", "invalid_body"},
+		// One spelled with more than 800 characters. This is 9007199254740993 and a little. Go's parser reads it as 9.007e-221.
+		{[]string{"body", "--text", "a", "--tensor", "float64=" + write(t, "long.json", []byte("[9007199254740993"+strings.Repeat("0", 19)+"1"+strings.Repeat("0", 1000)+"e-1020]"))}, "", "invalid_body"},
 		{[]string{"body", "--text", "a", "--tensor", write(t, "long0.json", []byte("[0."+strings.Repeat("0", 799)+"]"))}, "", "invalid_body"},
 		{[]string{"body", "--text", "a", "--tensor", npy("{'descr': '>i4', 'fortran_order': False, 'shape': (1,), }", "\x00\x00\x00\x01")}, "", "invalid_body"},
 		{[]string{"body", "--text", "a", "--tensor", npy("{'descr': '<i4', 'fortran_order': True, 'shape': (1,), }", "\x01\x00\x00\x00")}, "", "invalid_body"},

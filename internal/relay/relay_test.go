@@ -1,11 +1,13 @@
 package relay
 
 import (
+	"bufio"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -298,6 +300,41 @@ func TestUntrustedServer(t *testing.T) {
 	started := time.Now()
 	if _, err := cut.List(); err != ErrUnavailable || time.Since(started) > 5*time.Second {
 		t.Fatalf("stalled reply: %v after %v", err, time.Since(started))
+	}
+
+	// Over HTTP/1 a reply must state its length. One that ends where the
+	// connection closes could have been cut anywhere, even when it is whole.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				r, err := http.ReadRequest(bufio.NewReader(conn))
+				if err != nil {
+					return
+				}
+				body := sample
+				if r.URL.Path == route {
+					body = `{"ids":[]}`
+				}
+				io.WriteString(conn, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n"+body)
+			}()
+		}
+	}()
+	unframed := clientFor(t, "http://"+listener.Addr().String(), dir, "read")
+	if packet, err := unframed.Fetch(id); err != ErrInvalidResponse {
+		t.Fatalf("a packet reply without a length: %q %v", packet, err)
+	}
+	if ids, err := unframed.List(); err != ErrInvalidResponse {
+		t.Fatalf("a list reply without a length: %v %v", ids, err)
 	}
 }
 

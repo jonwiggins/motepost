@@ -111,6 +111,12 @@ func (c *Client) request(method, path string, packet []byte, want, limit int) ([
 	default:
 		return nil, ErrUnavailable
 	}
+	// Over HTTP/1 a reply that states no length ends where the connection
+	// closes, so one that was cut would pass for a whole one. Later versions
+	// frame every reply.
+	if resp.ProtoMajor == 1 && resp.ContentLength < 0 && len(resp.TransferEncoding) == 0 {
+		return nil, ErrInvalidResponse
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit+1)))
 	if err != nil {
 		// The reply stopped part way: a timeout or a dropped connection.
