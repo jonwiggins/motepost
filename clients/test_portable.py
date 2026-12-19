@@ -1399,6 +1399,29 @@ class WaitForMail(TempCase):
         self.assertEqual((code, texts(mail)), (0, ["nobody could be told"]))
         self.assertEqual(self.report("--once", *peer), (1, [], 0))
 
+    def test_the_watch_on_a_parent_is_released(self):
+        seen = []
+
+        class Watch:
+            def __init__(self, pid):
+                seen.append(("opened", pid))
+
+            def alive(self):
+                return True
+
+            def close(self):
+                seen.append(("closed",))
+
+        pairs = [(str(self.from_alice), self.alice.address)]
+        with mock.patch.object(waiter, "_Process", Watch):
+            self.assertEqual(waiter.wait(str(self.home), pairs, once=True, parent=os.getpid(), out=io.StringIO()), 1)
+            self.assertEqual(seen, [("opened", os.getpid()), ("closed",)])
+            # And when the wait ends in a fault. On Windows the watch is a handle.
+            del seen[:]
+            with self.assertRaises(waiter._Stop):
+                waiter.wait(str(self.home), pairs, once=True, parent=os.getpid(), out=None)
+            self.assertEqual(seen, [("opened", os.getpid()), ("closed",)])
+
     def test_a_fault_keeps_its_status_with_nowhere_to_report_it(self):
         peer = ("--peer", self.from_alice, self.alice.address)
         self.assertEqual(self.report("--once", *peer), (1, [], 0))  # the first wait
