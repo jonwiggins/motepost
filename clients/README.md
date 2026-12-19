@@ -102,6 +102,11 @@ except mp.MotePostError as error:
     assert bob.read(alice.address, error.id) == message
 ```
 
+`seal_id` in Python and `sealId` in JavaScript also return the signed ID of
+the new message, as `(packet, message_id)` and `{packet, id}`. Keep it to
+recognize the reply that names it in `reply_to`. A sender cannot open its
+own packet to find it.
+
 `Inbox` keeps the identity and every accepted packet in a private directory.
 The CLI can share that directory: a packet opened by either is a replay to
 the other. It needs a file system with hard links. Where nothing on disk

@@ -1245,6 +1245,16 @@ class Identity:
         Raises `MotePostError` with `invalid_address`, `invalid_ttl`,
         `invalid_body` or `too_large` (a body over 262,144 bytes).
         """
+        return self.seal_id(to, body, ttl, now)[0]
+
+    def seal_id(self, to: str, body: Any, ttl: int = DEFAULT_TTL,
+                now: Optional[int] = None) -> Tuple[str, str]:
+        """Like `seal`, and return `(packet, message_id)`.
+
+        `message_id` is the signed ID of the new message, the value a reply
+        names in `reply_to`. Keep it when sealing. The packet is encrypted
+        to the recipient, so its sender cannot read the ID back out.
+        """
         _, box_public = _address_keys(to)
         if type(ttl) is not int or not 1 <= ttl <= MAX_TTL:
             raise MotePostError("invalid_ttl", "ttl must be 1 to 604800 seconds")
@@ -1264,8 +1274,9 @@ class Identity:
         created = _clock(now)
         if created <= 0 or created + ttl > _INT64_MAX:
             raise ValueError("now must be positive Unix seconds")
+        message_id = secrets.token_hex(16)
         message = ('{"v":1,"id":"%s","from":"%s","to":"%s","created":%d,"expires":%d,"body":'
-                   % (secrets.token_hex(16), self._address, to, created, created + ttl)
+                   % (message_id, self._address, to, created, created + ttl)
                    ).encode("ascii") + raw.strip(b" \t\r\n") + b"}"
         # Trailing spaces are part of the signed bytes and hide the exact length.
         message += b" " * (-len(message) % 256)
@@ -1278,7 +1289,7 @@ class Identity:
         packet = "mp1." + _b64u_encode(boxed)
         if len(packet) > MAX_PACKET:
             raise MotePostError("too_large", "packet exceeds 524288 bytes")
-        return packet
+        return packet, message_id
 
     def verify(self, sender: str, packet: str, now: Optional[int] = None) -> Dict[str, Any]:
         """Open a packet from the pinned `sender` address without replay protection.
@@ -1525,6 +1536,11 @@ class Inbox:
     def seal(self, to: str, body: Any, ttl: int = DEFAULT_TTL, now: Optional[int] = None) -> str:
         """Sign and encrypt one message. See `Identity.seal`."""
         return self._identity.seal(to, body, ttl, now)
+
+    def seal_id(self, to: str, body: Any, ttl: int = DEFAULT_TTL,
+                now: Optional[int] = None) -> Tuple[str, str]:
+        """Seal and return `(packet, message_id)`. See `Identity.seal_id`."""
+        return self._identity.seal_id(to, body, ttl, now)
 
     def open(self, sender: str, packet: str, now: Optional[int] = None) -> Dict[str, Any]:
         """Verify a packet, atomically reserve `(to, from, id)`, then return the message.
@@ -1837,7 +1853,7 @@ class Relay:
 
 _COMMANDS = {
     "init": "",
-    "seal": "--to ADDRESS [--ttl SECONDS]",
+    "seal": "--to ADDRESS [--ttl SECONDS] [--format packet|json]",
     "open": "--from ADDRESS",
     "read": "--from ADDRESS --id MESSAGE_ID",
 }
@@ -1889,6 +1905,9 @@ def _command(args: List[str]) -> str:
     flags = _parse_flags(name, args[1:])
     if name == "read" and not valid_id(flags["id"]):
         raise MotePostError("invalid_id", "expected 32 lowercase hexadecimal characters")
+    style = flags.get("format", "packet")
+    if style not in ("packet", "json"):
+        raise MotePostError("usage", "expected --format packet or json")
     inbox = Inbox(_default_home(), create=name == "init")
     sender = flags.get("from", "")
     if sender:
@@ -1901,7 +1920,10 @@ def _command(args: List[str]) -> str:
         ttl = flags.get("ttl", str(DEFAULT_TTL))
         if not re.fullmatch(r"[+-]?[0-9]{1,18}", ttl):
             raise MotePostError("invalid_ttl", "ttl must be 1 to 604800 seconds")
-        return inbox.seal(flags["to"], _read_stdin(MAX_BODY), int(ttl))
+        packet, message_id = inbox.seal_id(flags["to"], _read_stdin(MAX_BODY), int(ttl))
+        # Only the recipient can open the packet. Sealing is the sender's
+        # one chance to keep the ID that a reply will name.
+        return packet if style == "packet" else _compact({"message_id": message_id, "packet": packet})
     # open: accept the line terminator the reference CLI emits for pipes.
     packet = _read_stdin(MAX_PACKET + 2).decode("latin-1")
     if packet.endswith("\n"):

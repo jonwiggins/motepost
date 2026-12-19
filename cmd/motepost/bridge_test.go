@@ -80,8 +80,9 @@ func TestBridge(t *testing.T) {
 	if f != nil {
 		t.Fatal(f)
 	}
-	if m, err := peer.Verify(addr, field(t, sealed, "packet"), time.Now()); err != nil || !strings.Contains(string(m.Body), "print(1)") {
-		t.Fatal("peer cannot open", err)
+	if m, err := peer.Verify(addr, field(t, sealed, "packet"), time.Now()); err != nil || !strings.Contains(string(m.Body), "print(1)") ||
+		m.ID != field(t, sealed, "message_id") {
+		t.Fatal("peer cannot open, or seal reported another ID", err)
 	}
 	packet, err := peer.Seal(addr, []byte(`{"text":"incoming"}`), 60, time.Now())
 	if err != nil {

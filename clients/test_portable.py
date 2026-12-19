@@ -991,6 +991,21 @@ class Messages:
         self.assertNotEqual(self.alice.seal(self.bob.address, body), packet)
         self.assertEqual(self.alice.verify(self.alice.address, self.alice.seal(self.alice.address, body))["body"], body)
 
+    def test_seal_id_reports_the_signed_id(self):
+        # Only the recipient can open a packet, so the sender learns the ID
+        # that a reply will name when it seals, or never.
+        packet, message_id = self.alice.seal_id(self.bob.address, {"text": "question"}, ttl=60)
+        self.assertTrue(mp.valid_id(message_id))
+        question = self.bob.verify(self.alice.address, packet)
+        self.assertEqual((question["id"], question["expires"] - question["created"]), (message_id, 60))
+        reply = self.bob.seal(self.alice.address, {"text": "answer", "reply_to": message_id})
+        self.assertEqual(self.alice.verify(self.bob.address, reply)["body"]["reply_to"], message_id)
+        self.assertNotEqual(self.alice.seal_id(self.bob.address, {"text": "question"})[1], message_id)
+        self.assertEqual(outcome(self.alice.verify, self.bob.address, packet)[0], "invalid_packet")
+        for expected, args in (("invalid_address", ("nobody", {"text": "x"})), ("invalid_body", (self.bob.address, {})),
+                               ("invalid_ttl", (self.bob.address, {"text": "x"}, 0))):
+            self.assertEqual(outcome(self.alice.seal_id, *args)[0], expected)
+
     def test_signed_bytes(self):
         for body, inner in (
             ({"text": "caf\u00e9 <b> &"}, '{"text":"caf\u00e9 <b> &"}'.encode("utf-8")),
@@ -1644,6 +1659,8 @@ class InboxLocal(TempCase):
         message = self.bob.open(carol.address, packet)
         self.assertEqual((message["from"], message["expires"] - message["created"]), (carol.address, 30))
         self.assertEqual(outcome(carol.seal, self.bob.address, {})[0], "invalid_body")
+        packet, message_id = carol.seal_id(self.bob.address, {"text": "hi"})
+        self.assertEqual(self.bob.open(carol.address, packet)["id"], message_id)
 
 
 class CommandLine(TempCase):
@@ -1683,6 +1700,19 @@ class CommandLine(TempCase):
         self.assertEqual((status, fault["code"], fault["id"]), (1, "replay", message["id"]))
         status, again = self.run_module(bob, "read", "--from", alice_address, "--id", message["id"])
         self.assertEqual((status, again), (0, out))
+        # With --format json the sender also gets the signed ID, which a reply names.
+        self.assertEqual(self.run_module(alice, "seal", "--to", bob_address, "--format", "packet", stdin=b'{"text":"x"}')[1][:4],
+                         "mp1.")
+        status, out = self.run_module(alice, "seal", "--to", bob_address, "--format", "json", stdin=b'{"text":"question"}')
+        sealed = json.loads(out)
+        self.assertEqual((status, list(sealed)), (0, ["message_id", "packet"]))
+        self.assertEqual(out, '{"message_id":"%s","packet":"%s"}' % (sealed["message_id"], sealed["packet"]))
+        question = json.loads(self.run_module(bob, "open", "--from", alice_address, stdin=sealed["packet"].encode())[1])
+        self.assertEqual(question["id"], sealed["message_id"])
+        answer = ('{"text":"answer","reply_to":"%s"}' % sealed["message_id"]).encode()
+        reply = self.run_module(bob, "seal", "--to", alice_address, stdin=answer)[1]
+        opened = json.loads(self.run_module(alice, "open", "--from", bob_address, stdin=reply.encode())[1])
+        self.assertEqual(opened["body"]["reply_to"], sealed["message_id"])
         # The line terminator of either convention is accepted, and nothing else.
         for ending, expected in ((b"\r\n", "ok"), (b"", "ok"), (b"\n\n", "invalid_packet"), (b" \n", "invalid_packet")):
             fresh = self.run_module(alice, "seal", "--to", bob_address, stdin=b'{"text":"x"}')[1]
@@ -1703,6 +1733,8 @@ class CommandLine(TempCase):
             ("invalid_ttl", ["seal", "--to", address, "--ttl", "604801"], b'{"text":"x"}'),
             ("invalid_ttl", ["seal", "--to", address, "--ttl", "1e2"], b'{"text":"x"}'),
             ("invalid_ttl", ["seal", "--to", address, "--ttl", " 5"], b'{"text":"x"}'),
+            ("usage", ["seal", "--to", address, "--format", "xml"], b'{"text":"x"}'),
+            ("usage", ["open", "--from", address, "--format", "json"], b""),
             ("invalid_body", ["seal", "--to", address], b"{}"), ("invalid_body", ["seal", "--to", address], b""),
             ("too_large", ["seal", "--to", address], b'{"text":"x"}' + b" " * mp.MAX_BODY),
             ("invalid_address", ["open", "--from", "nobody"], packet.encode()),
@@ -2053,8 +2085,9 @@ class Live:
     def test_python_seals_and_the_cli_opens(self):
         alice = mp.Identity.generate()
         body = {"text": "Probe\n\u4e16\u754c \u00b7 scores 0.25, -0.5", "data": {"ok": True, "values": [0, None, 1.5]}}
-        packet = alice.seal(self.go, body, ttl=60)
+        packet, message_id = alice.seal_id(self.go, body, ttl=60)
         message = cli(self.go_home, "open", "--from", alice.address, stdin=packet.encode() + b"\n")
+        self.assertEqual(message["id"], message_id)  # the reference reads the ID that seal_id reported
         self.assertEqual((message["body"], message["from"], message["to"], message["v"]), (body, alice.address, self.go, 1))
         self.assertEqual(message["expires"] - message["created"], 60)
         code, err = cli_code(self.go_home, "open", "--from", alice.address, stdin=packet.encode())
@@ -2076,6 +2109,10 @@ class Live:
         signature, raw = unbox(bob._identity, packet)
         self.assertEqual(len(raw) % 256, 0)
         self.assertEqual(outcome(bob.open, bob.address, packet)[0], "invalid_packet")
+        # With --format json the reference also reports the signed ID, the one Python reads.
+        sealed = cli(self.go_home, "seal", "--to", bob.address, "--format", "json", stdin=b'{"text":"question"}')
+        self.assertEqual(list(sealed), ["message_id", "packet"])
+        self.assertEqual(bob.open(self.go, sealed["packet"])["id"], sealed["message_id"])
 
     def test_content_from_python_to_the_cli(self):
         alice = mp.Identity.generate()
@@ -2165,12 +2202,22 @@ class Live:
         self.assertEqual((reference.code, reference.id, str(reference)), (fault["code"], fault["id"], fault["message"]))
         self.assertEqual(cli(home, "read", "--from", self.go, "--id", opened["id"]), opened)
         self.assertEqual(json.loads(module("read", "--from", self.go, "--id", opened["id"])[1]), opened)
+        # --format json has one shape in both: the signed ID, then the packet.
+        status, out, _ = module("seal", "--to", self.go, "--format", "json", stdin=b'{"text":"with an id"}')
+        sealed = json.loads(out)
+        self.assertEqual((status, list(sealed)), (0, ["message_id", "packet"]))
+        self.assertEqual(cli(self.go_home, "open", "--from", address, stdin=sealed["packet"].encode())["id"],
+                         sealed["message_id"])
+        self.assertEqual(list(cli(home, "seal", "--to", self.go, "--format", "json", stdin=b'{"text":"x"}')), list(sealed))
         # Same code as the reference for the same mistake.
         for args, stdin in ((["read", "--from", self.go, "--id", "zz"], b""), (["read", "--from", self.go, "--id", ID], b""),
                             (["read", "--from", "nobody", "--id", ID], b""), (["open", "--from", "nobody"], reply.encode()),
                             (["open", "--from", self.go], b"mp1.AAAA"), (["seal", "--to", "nobody"], b'{"text":"x"}'),
                             (["seal", "--to", self.go, "--ttl", "0"], b'{"text":"x"}'), (["seal", "--to", self.go], b"{}"),
                             (["seal", "--to", self.go, "--ttl", "x"], b'{"text":"x"}'), (["seal"], b""), (["bogus"], b""),
+                            (["seal", "--to", self.go, "--format", "xml"], b'{"text":"x"}'),
+                            (["seal", "--to", "nobody", "--format", "xml", "--ttl", "0"], b"{}"),
+                            (["open", "--from", self.go, "--format", "json"], b""),
                             (["seal", "--to", self.go], b'{"text":"x"}' + b" " * mp.MAX_BODY),
                             (["open", "--from", self.go], b"mp1." + b"A" * mp.MAX_PACKET)):
             with self.subTest(args=args):
@@ -2418,6 +2465,7 @@ class LiveRelay:
         self.assertEqual(reader.list(), [sent["id"]])
         message = bob.open(self.go, reader.fetch(sent["id"]))
         self.assertEqual(message["body"], {"text": "from the cli"})
+        self.assertEqual(sent, {"id": sent["id"], "message_id": message["id"]})  # send reports both handles
         reader.ack(sent["id"])
         self.assertEqual(cli(self.go_home, "list", "--url", self.url, "--token-file", self.tokens["read"]), {"ids": []})
         # Python posts and the CLI receives.

@@ -148,7 +148,11 @@ func (s *mcpSession) configure() {
 	pattern := `^mp1\.[A-Za-z0-9_-]+$`
 	accept := "Verify the pinned peer and store locally. "
 	seal := "Encrypt for the pinned peer. "
+	// Only the recipient can open a packet, so sealing is the sender's one
+	// chance to learn the ID that a reply will name.
+	kept := " Also returns message_id, the signed ID a reply names in reply_to. Keep it."
 	if pq {
+		kept = ""
 		pattern = `^mp2\.[A-Za-z0-9_-]+$`
 		accept = "Verify the pinned peer and consume one decryption key. Save the result now. No recovery. "
 		seal = "Encrypt for the pinned peer, consuming the configured one-time offer. "
@@ -187,7 +191,7 @@ func (s *mcpSession) configure() {
 			add("offer", "", "Create a one-time decryption key locally and return its signed public offer for the pinned peer. No transmission.")
 		}
 		if !pq || s.offer != nil {
-			add("seal", "body", seal+"Return the packet without sending.")
+			add("seal", "body", seal+"Return the packet without sending."+kept)
 		}
 		add("open", "packet", accept+mcpTrust)
 	}
@@ -202,7 +206,7 @@ func (s *mcpSession) configure() {
 		add("read", "id", "Recover an unexpired local message by signed message ID. "+mcpTrust)
 	}
 	if s.out != nil {
-		add("send", "body", seal+"Transmit only if authorized to share the body. Returns a relay ID.")
+		add("send", "body", seal+"Transmit only if authorized to share the body. Returns a relay ID."+kept)
 	}
 }
 
@@ -329,21 +333,29 @@ func (s *mcpSession) call(t mcpTool, raw jsontext.Value) (any, error) {
 		raw, err := s.pq.Offer(s.peer, mp.DefaultTTL, now)
 		return jsontext.Value(raw), err
 	case "seal", "send":
-		var packet string
+		var packet, id string
 		var err error
 		if s.pq != nil {
 			// Seal reserves this offer durably before returning ciphertext.
 			packet, err = s.pq.Seal(s.peer, s.offer, args["body"], mp.DefaultTTL, now)
 		} else {
-			packet, err = s.local.Seal(s.peer, args["body"], mp.DefaultTTL, now)
+			packet, id, err = s.local.SealID(s.peer, args["body"], mp.DefaultTTL, now)
 		}
 		if err != nil {
 			return nil, err
 		}
+		result := object{"packet": packet}
 		if t.Name == "send" {
-			return post(s.out, packet)
+			relayID, err := s.out.Post(packet)
+			if err != nil {
+				return nil, err
+			}
+			result = object{"id": relayID}
 		}
-		return object{"packet": packet}, nil
+		if id != "" {
+			result["message_id"] = id
+		}
+		return result, nil
 	case "read":
 		return s.local.Read(s.peer, arg, now)
 	case "list":

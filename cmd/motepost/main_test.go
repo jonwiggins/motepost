@@ -60,6 +60,19 @@ func TestCommands(t *testing.T) {
 	if id != field(t, execute(t, "", "read", "--from", addr, "--id", id), "id") {
 		t.Fatal("wrong message")
 	}
+	// A sender learns the signed ID only when it seals. A reply names it.
+	if v := execute(t, body, "seal", "--to", addr, "--format", "packet"); !strings.HasPrefix(v, "mp1.") {
+		t.Fatal("--format packet changed the output")
+	}
+	sealed := execute(t, body, "seal", "--to", addr, "--format", "json")
+	mine := field(t, sealed, "message_id")
+	if got := field(t, execute(t, field(t, sealed, "packet"), "open", "--from", addr), "id"); got != mine || mine == id {
+		t.Fatal("seal reported another message's ID")
+	}
+	reply := execute(t, `{"text":"pong","reply_to":"`+mine+`"}`, "seal", "--to", addr)
+	if !strings.Contains(execute(t, reply, "open", "--from", addr), `"reply_to":"`+mine+`"`) {
+		t.Fatal("the reply does not name the ID that seal reported")
+	}
 	execute(t, "", "prune", "--from", addr)
 	root := filepath.Join(temp, "boxes")
 	box := filepath.Join(root, "test")
@@ -71,8 +84,9 @@ func TestCommands(t *testing.T) {
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 	read, write := filepath.Join(box, "read.token"), filepath.Join(box, "write.token")
-	rid := field(t, execute(t, body, "send", "--url", srv.URL, "--token-file", write, "--to", addr), "id")
-	if !relay.ValidID(rid) || mp.ValidID(rid) {
+	sent := execute(t, body, "send", "--url", srv.URL, "--token-file", write, "--to", addr)
+	rid := field(t, sent, "id")
+	if !relay.ValidID(rid) || mp.ValidID(rid) || !mp.ValidID(field(t, sent, "message_id")) {
 		t.Fatal("ambiguous handle")
 	}
 	if !strings.Contains(execute(t, "", "list", "--url", srv.URL, "--token-file", read), rid) {
@@ -80,7 +94,7 @@ func TestCommands(t *testing.T) {
 	}
 	receive := []string{"receive", "--from", addr, "--id", rid, "--url", srv.URL, "--token-file", read}
 	v := execute(t, "", receive...)
-	if field(t, v, "relay_id") != rid || !mp.ValidID(field(t, v, "id")) {
+	if field(t, v, "relay_id") != rid || field(t, v, "id") != field(t, sent, "message_id") {
 		t.Fatal(v)
 	}
 	_, err = run(receive, strings.NewReader(""))
@@ -104,6 +118,8 @@ func TestErrors(t *testing.T) {
 		{"seal --to " + addr, `{"SecretPayload":"bad"}`, "invalid_body"},
 		{"seal --to " + addr, strings.Repeat("x", mp.MaxBody+1), "too_large"},
 		{"seal --to " + addr + " --ttl 0", `{"text":"a"}`, "invalid_ttl"},
+		{"seal --to " + addr + " --format xml", `{"text":"a"}`, "usage"},
+		{"send --to " + addr + " --format json --url https://example.org --token-file x", `{"text":"a"}`, "usage"},
 		{"receive --id " + strings.Repeat("a", 32) + " --from " + addr + " --url https://example.org --token-file x", "", "invalid_id"},
 		{"relay --dir x --listen 0.0.0.0:8765", "", "listen"},
 	} {
