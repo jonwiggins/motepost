@@ -442,6 +442,17 @@ class _Process:
 
 def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.stdout):
     """Run the wait over (directory, address) pairs. Returns the exit status. See the module documentation."""
+    # Take hold of the parent before anything slow. On Windows its ID can
+    # pass to another process once it has ended.
+    watched = None if parent is None else _Process(parent)
+    try:
+        return _wait(home, pairs, every, hours, once, parent, watched, out)
+    finally:
+        if watched is not None:
+            watched.close()
+
+
+def _wait(home, pairs, every, hours, once, parent, watched, out):
     if not pairs:
         raise _Stop("usage", "give --peer DIR ADDRESS at least once")
     if not os.path.isabs(home):
@@ -482,35 +493,30 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
                 pass
         return status
 
-    watched = None if parent is None else _Process(parent)
-    try:
-        while True:
-            mail, fault = [], None
-            try:
-                _unannounced(inbox, pending, mail)
-            except _Stop as stop:
-                fault = stop  # one sender's stored mail. Mail that waits in the directories still comes first.
-            try:
-                _scan(inbox, home, peers, judged, ignored, mail)
-            except BaseException:
-                # Announce what was accepted before the fault now, not on the
-                # next run. The fault shows again then.
-                if not mail:
-                    raise
-            if mail:
-                return report(mail, 0)
-            if fault is not None:
-                raise fault
-            if once or (deadline is not None and time.monotonic() >= deadline):
-                return report([], 1)
-            # An exited process that nobody has reaped still has its ID. If it
-            # was this command's parent, a new parent shows that it is gone.
-            if watched is not None and (not watched.alive() or (parent == _BORN_TO and os.getppid() != _BORN_TO)):
-                return 1  # nobody is left to tell
-            time.sleep(every)
-    finally:
-        if watched is not None:
-            watched.close()
+    while True:
+        mail, fault = [], None
+        try:
+            _unannounced(inbox, pending, mail)
+        except _Stop as stop:
+            fault = stop  # one sender's stored mail. Mail that waits in the directories still comes first.
+        try:
+            _scan(inbox, home, peers, judged, ignored, mail)
+        except BaseException:
+            # Announce what was accepted before the fault now, not on the
+            # next run. The fault shows again then.
+            if not mail:
+                raise
+        if mail:
+            return report(mail, 0)
+        if fault is not None:
+            raise fault
+        if once or (deadline is not None and time.monotonic() >= deadline):
+            return report([], 1)
+        # An exited process that nobody has reaped still has its ID. If it
+        # was this command's parent, a new parent shows that it is gone.
+        if watched is not None and (not watched.alive() or (parent == _BORN_TO and os.getppid() != _BORN_TO)):
+            return 1  # nobody is left to tell
+        time.sleep(every)
 
 
 def _say(stream, line):

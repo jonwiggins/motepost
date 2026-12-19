@@ -1441,6 +1441,11 @@ class WaitForMail(TempCase):
             with self.assertRaises(waiter._Stop):
                 waiter.wait(str(self.home), pairs, once=True, parent=os.getpid(), out=None)
             self.assertEqual(seen, [("opened", os.getpid()), ("closed",)])
+            # The watch is taken before the setup, so a fault there finds it held too.
+            del seen[:]
+            with self.assertRaises(waiter._Stop):
+                waiter.wait(str(self.home), [(str(self.root / "missing"), self.alice.address)], once=True, parent=os.getpid())
+            self.assertEqual(seen, [("opened", os.getpid()), ("closed",)])
 
     def test_a_stored_message_that_cannot_be_read_does_not_hold_back_the_rest(self):
         peers = ("--peer", self.from_alice, self.alice.address, "--peer", self.from_carol, self.carol.address)
