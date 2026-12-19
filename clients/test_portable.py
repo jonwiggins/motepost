@@ -24,6 +24,8 @@ import io
 import json
 import os
 import secrets
+import select
+import signal
 import socket
 import stat
 import struct
@@ -1219,9 +1221,78 @@ class WaitForMail(TempCase):
     def seal(self, sender, text, **options):
         return sender.seal(self.bob.address, {"text": text}, **options)
 
+    def told(self, sender):
+        return self.home / ("told-" + hashlib.sha256(sender.address.encode("ascii")).hexdigest())
+
     def test_nothing_new(self):
         self.assertEqual(self.report("--once", "--peer", self.from_alice, self.alice.address), (1, [], 0))
-        self.assertEqual(sorted(os.listdir(self.home)), ["identity.key"])
+        # Its own record of announcements, and nothing else.
+        self.assertEqual(sorted(os.listdir(self.home)), ["identity.key", self.told(self.alice).name])
+        self.assertEqual((os.listdir(self.told(self.alice)), stat.S_IMODE(self.told(self.alice).stat().st_mode)), ([], 0o700))
+
+    def test_accepted_mail_is_announced_at_least_once(self):
+        peer = ("--peer", self.from_alice, self.alice.address)
+        # Mail in the inbox before the first wait counts as announced.
+        before = self.seal(self.alice, "opened by hand before any wait")
+        self.put(self.from_alice, "0.packet", before)
+        early = self.bob.open(self.alice.address, before)["id"]
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+        self.assertEqual(os.listdir(self.told(self.alice)), [early])
+
+        # Accepted, then killed before the notice: the next run announces it.
+        lost = self.seal(self.alice, "accepted and never announced")
+        self.put(self.from_alice, "1.packet", lost)
+        missed = self.bob.open(self.alice.address, lost)["id"]
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, mail), (0, [{"from": self.alice.address, "id": missed}]))
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+
+        # A notice that nobody could read was not an announcement.
+        self.put(self.from_alice, "2.packet", self.seal(self.alice, "the reader had gone"))
+        read_end, write_end = os.pipe()
+        os.close(read_end)
+        try:
+            gone = subprocess.run(self.command("--once", *peer), stdout=write_end, stderr=subprocess.PIPE, text=True, timeout=60)
+        finally:
+            os.close(write_end)
+        # Status 2, not the 120 that the interpreter gives when its own flush at exit fails.
+        self.assertEqual((gone.returncode, json.loads(gone.stderr)["error"]["code"]), (2, "io"))
+        closed = subprocess.run(self.command("--once", *peer), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                timeout=60, preexec_fn=lambda: os.close(1))
+        self.assertEqual((closed.returncode, json.loads(closed.stderr)["error"]["code"]), (2, "io"))
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, len(mail)), (0, 1))
+        self.assertEqual(self.bob.read(self.alice.address, mail[0]["id"])["body"]["text"], "the reader had gone")
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+
+        # A fault after the inbox stored the message: the open fails, yet the mail is there.
+        stored = self.seal(self.alice, "stored while the open failed")
+        self.put(self.from_alice, "3.packet", stored)
+        held = self.home / ("inbox-" + self.told(self.alice).name[len("told-"):])
+
+        def unsynced(path):
+            if os.path.basename(path).startswith("inbox-"):  # the sync that follows the link
+                raise OSError("the directory cannot be synced")
+
+        with mock.patch.object(mp, "_sync_dir", unsynced):
+            with self.assertRaises(waiter._Stop) as stopped:
+                waiter.wait(str(self.home), [(str(self.from_alice), self.alice.address)], once=True, out=io.StringIO())
+        self.assertEqual(stopped.exception.code, "io")
+        self.assertEqual(outcome(self.bob.open, self.alice.address, stored)[0], "replay")
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, len(mail)), (0, 1))
+        self.assertEqual(self.bob.read(self.alice.address, mail[0]["id"])["body"]["text"], "stored while the open failed")
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+
+        # A record goes once the inbox no longer holds its message.
+        self.assertIn(early, os.listdir(self.told(self.alice)))
+        os.remove(held / early)
+        os.remove(self.from_alice / "0.packet")  # or the same packet would be accepted afresh
+        self.assertEqual(self.report("--once", *peer)[0], 1)
+        self.assertNotIn(early, os.listdir(self.told(self.alice)))
+        # The record directory must stay private.
+        os.chmod(self.told(self.alice), 0o755)
+        self.assertEqual(self.fault("--once", *peer), "permissions")
 
     def test_only_verified_mail_ends_the_wait(self):
         marker = "body-marker-7d1f"
@@ -1374,7 +1445,77 @@ class WaitForMail(TempCase):
                 self.assertEqual((waiting.returncode, out, json.loads(err)["error"]["code"]), (2, "", "permissions"))
                 self.assertNotIn(str(self.root), err)
         # Nothing was read through the link.
-        self.assertEqual(sorted(os.listdir(self.home)), ["identity.key"])
+        self.assertEqual([name for name in os.listdir(self.home) if name.startswith("inbox-")], [])
+
+    @unittest.skipUnless(waiter._BY_DESCRIPTOR, "needs a descriptor for a directory")
+    def test_files_come_from_the_directory_that_was_checked(self):
+        # The directory is opened once and checked. Its names are listed and
+        # its files opened through that descriptor, so replacing the path
+        # afterwards changes nothing in this pass.
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir(mode=0o700)
+        self.put(elsewhere, "a.packet", self.seal(self.alice, "from another directory"))
+        self.put(self.from_alice, "a.packet", self.seal(self.alice, "first"))
+        self.put(self.from_alice, "only-here.packet", self.seal(self.alice, "second"))
+        real = waiter._open_drop
+
+        def replaced_after_the_check(drop, identity):
+            descriptor = real(drop, identity)
+            os.rename(drop, self.root / "moved away")
+            os.rename(elsewhere, drop)
+            return descriptor
+
+        out = io.StringIO()
+        with mock.patch.object(waiter, "_open_drop", replaced_after_the_check):
+            status = waiter.wait(str(self.home), [(str(self.from_alice), self.alice.address)], once=True, out=out)
+        mail = json.loads(out.getvalue())["mail"]
+        texts = [self.bob.read(item["from"], item["id"])["body"]["text"] for item in mail]
+        self.assertEqual((status, texts), (0, ["first", "second"]))
+
+    def test_a_fault_leaves_no_descriptor_open(self):
+        if not os.path.isdir("/dev/fd"):
+            self.skipTest("no list of open descriptors")
+        self.put(self.from_alice, "a.packet", self.seal(self.alice, "one"))
+        self.put(self.from_alice, "b.packet", self.seal(self.alice, "two"))
+        pairs = [(str(self.from_alice), self.alice.address)]
+        kept = []  # a caller that keeps the exception keeps its frames, and what they hold
+        before = len(os.listdir("/dev/fd"))
+        with mock.patch.object(waiter, "_accept", side_effect=waiter._Stop("io", "the home cannot accept mail")):
+            for _ in range(5):
+                try:
+                    waiter.wait(str(self.home), pairs, once=True, out=io.StringIO())
+                except waiter._Stop as stop:
+                    kept.append(stop)
+        self.assertEqual((len(kept), len(os.listdir("/dev/fd"))), (5, before))
+
+    def test_a_parent_that_nobody_reaped_is_gone(self):
+        # An exited process keeps its ID until its own parent collects it.
+        # The wait is its child here, and must notice all the same.
+        read_end, write_end = os.pipe()
+        script = (
+            "import os, subprocess, sys, time\n"
+            "wait = subprocess.Popen(sys.argv[2:] + ['--parent', str(os.getpid())], stdout=int(sys.argv[1]), stderr=int(sys.argv[1]))\n"
+            "print(wait.pid, flush=True)\n"
+            "time.sleep(1.5)\n"  # let it start, then exit without anyone collecting this process
+        )
+        parent = subprocess.Popen([sys.executable, "-c", script, str(write_end)]
+                                  + self.command("--every", "0.2", "--peer", self.from_alice, self.alice.address),
+                                  stdout=subprocess.PIPE, pass_fds=[write_end], text=True)
+        os.close(write_end)
+        child = int(parent.stdout.readline())
+        try:
+            # The pipe closes when the wait ends, having said nothing.
+            ready, _, _ = select.select([read_end], [], [], 20)
+            self.assertTrue(ready, "it went on waiting for a process that had exited")
+            self.assertEqual(os.read(read_end, 4096), b"")
+        finally:
+            os.close(read_end)
+            try:
+                os.kill(child, signal.SIGKILL)
+            except OSError:
+                pass
+            parent.stdout.close()
+            parent.wait()
 
     def test_the_same_checks_run_by_path(self):
         # Some platforms cannot open a directory as a descriptor. The checks then go by path.
@@ -1393,6 +1534,14 @@ class WaitForMail(TempCase):
             texts = [self.bob.read(item["from"], item["id"])["body"]["text"] for item in found["mail"]]
             self.assertEqual((texts, found["ignored"]), (["by path"], 0))
             self.assertEqual(waiter.wait(str(self.home), pairs, once=True, out=io.StringIO()), 1)
+            # Where the platform also has no flag against following a link, the file is examined first.
+            self.put(self.from_alice, "b.packet", self.seal(self.alice, "by path, without the flag"))
+            with mock.patch.object(waiter, "_NOFOLLOW", 0):
+                out = io.StringIO()
+                self.assertEqual(waiter.wait(str(self.home), pairs, once=True, out=out), 0)
+            found = json.loads(out.getvalue())
+            texts = [self.bob.read(item["from"], item["id"])["body"]["text"] for item in found["mail"]]
+            self.assertEqual((texts, found["ignored"]), (["by path, without the flag"], 0))
             real, moved = waiter._open_drop, []
 
             def replaced(drop, identity):
@@ -1416,6 +1565,8 @@ class WaitForMail(TempCase):
         os.symlink(drop, link)
         self.assertEqual(self.fault("--peer", open_drop, alice), "permissions")
         self.assertEqual(self.fault("--peer", link, alice), "permissions")
+        self.assertEqual(self.fault("--peer", str(link) + os.sep, alice), "permissions")  # a link all the same
+        self.assertEqual(self.report("--once", "--peer", str(drop) + os.sep, alice)[0], 1)
         self.assertEqual(self.fault("--peer", self.root / "missing", alice), "permissions")
         self.assertEqual(self.fault("--peer", "relative", alice), "usage")
         self.assertEqual(self.fault("--peer", drop, self.bob.address), "invalid_address")
@@ -1425,6 +1576,7 @@ class WaitForMail(TempCase):
         self.assertEqual(self.fault("--peer", drop), "usage")
         self.assertEqual(self.fault("--every", "0", "--peer", drop, alice), "usage")
         self.assertEqual(self.fault("--parent", "1", "--peer", drop, alice), "usage")
+        self.assertEqual(self.fault("--parent", "99999999999", "--peer", drop, alice), "usage")
         self.assertEqual(self.fault("--unknown", "--peer", drop, alice), "usage")
         done = subprocess.run([sys.executable, "-B", str(HERE / "motepost_wait.py"), "--home", str(self.root / "nobody"),
                                "--peer", str(drop), alice], capture_output=True, text=True, timeout=60)
@@ -2156,6 +2308,139 @@ class RelayClient(TempCase):
         # A reply with no body states that by its status.
         self.reply(204)
         reader.ack(RELAY_ID)
+
+    def raw_relay(self, script):
+        """Serve script(connection) to each request, after its headers arrive. Returns the origin."""
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(8)
+        self.addCleanup(listener.close)
+
+        def handle(connection):
+            with connection:
+                seen = b""
+                while b"\r\n\r\n" not in seen:
+                    chunk = connection.recv(65536)
+                    if not chunk:
+                        return
+                    seen += chunk
+                try:
+                    script(connection)
+                except OSError:
+                    pass  # the client gave up, as it should
+
+        def serve():
+            while True:
+                try:
+                    connection, _ = listener.accept()
+                except OSError:
+                    return
+                threading.Thread(target=handle, args=(connection,), daemon=True).start()
+
+        threading.Thread(target=serve, daemon=True).start()
+        return "http://127.0.0.1:%d" % listener.getsockname()[1]
+
+    def test_a_reply_cut_inside_its_headers_is_unavailable(self):
+        # http.client takes the end of the input for the end of the headers.
+        # Without a check, the first two would be invalid_response and the
+        # cut 204s a successful ack.
+        whole = self.packet.encode("ascii")
+        for name, call, sent in (
+            ("a header", "fetch", b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Le"),
+            ("after a header", "fetch", b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n" % len(whole)),
+            ("a 204", "ack", b"HTTP/1.1 204 No Content\r\nDate: Sat, 19 Dec 2026 12:00:00 GMT\r\nServer: rel"),
+            ("the status line", "ack", b"HTTP/1.1 204 No Cont"),
+            ("after the status line", "ack", b"HTTP/1.1 204 No Content\r\n"),
+            ("an interim reply", "ack", b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 204 No Content\r\nServer: rel"),
+        ):
+            with self.subTest(cut=name):
+                reader = mp.Relay(self.raw_relay(lambda connection, sent=sent: connection.sendall(sent)), READ_TOKEN, timeout=5)
+                self.assertEqual(outcome(getattr(reader, call), RELAY_ID)[0], "unavailable")
+        # Whole header blocks, with either line ending, are still read.
+        for name, call, sent, want in (
+            ("fetch", "fetch", b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(whole), whole), self.packet),
+            ("bare newlines", "fetch", b"HTTP/1.1 200 OK\nContent-Length: %d\n\n%s" % (len(whole), whole), self.packet),
+            ("ack", "ack", b"HTTP/1.1 204 No Content\r\n\r\n", None),
+            ("ack after an interim reply", "ack", b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n", None),
+        ):
+            with self.subTest(whole=name):
+                reader = mp.Relay(self.raw_relay(lambda connection, sent=sent: connection.sendall(sent)), READ_TOKEN, timeout=5)
+                self.assertEqual(getattr(reader, call)(RELAY_ID), want)
+
+    def test_the_deadline_holds_however_the_reply_trickles(self):
+        # http.client restarts its timeout at every read, and it reads chunk
+        # sizes, trailers and headers line by line inside one call. Only
+        # shutting the connection at the deadline ends these.
+        whole = self.packet.encode("ascii")
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+
+        def trickle(connection, data, pause=0.1):
+            for i in range(len(data)):
+                if stop.wait(pause):
+                    return
+                connection.sendall(data[i:i + 1])
+
+        def chunk_size(connection):
+            connection.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+            trickle(connection, b"0" * 400)
+
+        def trailers(connection):
+            connection.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n0\r\n" % (len(whole), whole))
+            trickle(connection, b"X-Trailer: " + b"a" * 400)
+
+        def headers(connection):
+            connection.sendall(b"HTTP/1.1 200 OK\r\n")
+            trickle(connection, b"X-Header: " + b"a" * 400)
+
+        def continues(connection):
+            while not stop.is_set():
+                connection.sendall(b"HTTP/1.1 100 Continue\r\n\r\n")
+
+        def endless_trailers(connection):
+            connection.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n0\r\n" % (len(whole), whole))
+            while not stop.is_set():
+                connection.sendall(b"X-Trailer: a\r\n")
+
+        for script in (chunk_size, trailers, headers, continues, endless_trailers):
+            with self.subTest(reply=script.__name__):
+                reader = mp.Relay(self.raw_relay(script), READ_TOKEN, timeout=0.5)
+                started = time.monotonic()
+                self.assertEqual(outcome(reader.fetch, RELAY_ID)[0], "unavailable")
+                self.assertLess(time.monotonic() - started, 2.5, "the call outlasted its deadline")
+        # A whole reply through the same server is still the packet.
+        def framed(connection):
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(whole), whole))
+
+        self.assertEqual(mp.Relay(self.raw_relay(framed), READ_TOKEN, timeout=5).fetch(RELAY_ID), self.packet)
+
+    def test_an_address_that_does_not_answer_leaves_time_for_the_next(self):
+        whole = self.packet.encode("ascii")
+        origin = self.raw_relay(lambda connection: connection.sendall(
+            b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s" % (len(whole), whole)))
+        port = int(origin.rsplit(":", 1)[1])
+        silent, tried = ("192.0.2.1", port), []
+
+        class Socket(socket.socket):
+            def connect(self, target):
+                tried.append((target[0], self.gettimeout()))
+                if target == silent:  # never sent: the address stays silent for as long as it is given
+                    time.sleep(self.gettimeout())
+                    raise socket.timeout("timed out")
+                return super().connect(target)
+
+        found = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", target) for target in (silent, ("127.0.0.1", port))]
+        with mock.patch.object(socket, "socket", Socket), mock.patch.object(socket, "getaddrinfo", return_value=found):
+            started = time.monotonic()
+            self.assertEqual(mp.Relay(origin, READ_TOKEN, timeout=2).fetch(RELAY_ID), self.packet)
+            taken = time.monotonic() - started
+            self.assertEqual([address for address, _ in tried], ["192.0.2.1", "127.0.0.1"])
+            self.assertTrue(0.9 < tried[0][1] <= 1.0 and 0.9 <= taken < 2, (tried, taken))
+            # With no address that answers, the call still ends on time.
+            found[1] = found[0]
+            started = time.monotonic()
+            self.assertEqual(outcome(mp.Relay(origin, READ_TOKEN, timeout=1).fetch, RELAY_ID)[0], "unavailable")
+            self.assertLess(time.monotonic() - started, 1.5)
 
     def test_unreachable_and_slow_relays(self):
         with socket.socket() as probe:

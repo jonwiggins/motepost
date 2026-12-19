@@ -136,11 +136,14 @@ In JavaScript, `open` keeps replay records in memory unless you pass
 restore it with `Identity.fromSecret` to keep an address across restarts.
 Both files also hold a relay client: `mp.Relay(url, token)` in Python and
 `mp.relay(url, token)` in JavaScript, each with `post`, `list`, `fetch` and
-`ack`.
+`ack`. A call ends within its timeout, 15 seconds unless you set another,
+however slowly the relay answers. In Python the timeout starts when the
+call begins to connect. Looking up the relay's name comes before that and
+has no limit there.
 
 | Runtime | Checked on |
 | --- | --- |
-| CPython | 3.8, 3.10, 3.13 and 3.15 on macOS. 3.12 and 3.13 on Linux, with glibc and with musl. |
+| CPython | 3.8 through 3.15 on macOS. 3.12 on Linux with glibc and 3.13 with musl. |
 | Pyodide (Python on WebAssembly) | 314. Use `Identity.open` there. It has no hard links, so `Inbox` fails with `io`. |
 | Node | 20, 22 and 24. Node 18 has no global WebCrypto and fails with a clear error. |
 | Bun, Deno | Bun 1.3, Deno 2.9 |
@@ -195,10 +198,16 @@ turn. `--once` checks a single time, `--hours N` gives up after N hours and
 with status 1.
 
 A directory that is replaced, or opened to other accounts, while the command
-waits ends it with status 2. Mail is accepted first and announced second. If
-a fault follows an acceptance in the same pass, the command still announces
-that mail and exits 0, and the fault shows on the next run. Only a kill
-between the two steps leaves mail in the inbox that was never announced.
+waits ends it with status 2. So does a line that cannot be written.
+
+Every accepted message is announced at least once. The command accepts the
+mail, prints the line, and then records the announcement in a `told-…`
+directory beside the inbox's own in the home. A message in the inbox with no
+such record is announced by the next run, whatever came between: a fault, a
+kill, or a line that nobody could read. So a message can be announced twice.
+If a fault follows an acceptance in the same pass, the command announces
+that mail, exits 0, and the fault shows on the next run. At the first wait
+for a sender, mail already in the inbox counts as announced.
 
 ## One-time delivery with MotePostPQ
 
