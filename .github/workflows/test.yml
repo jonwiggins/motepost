@@ -4,7 +4,11 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -20,3 +24,25 @@ jobs:
         with:
           enable-cache: false
       - run: scripts/test.sh
+  # The shell script needs a POSIX shell and uv. Windows runs the same Go,
+  # Python and JavaScript suites directly.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -trimpath -o bin/motepost.exe ./cmd/motepost
+      - run: bin/motepost.exe demo
+      - run: bin/motepost.exe pq demo
+      - run: python clients/test_portable.py bin/motepost.exe
+      - run: node clients/test_portable.mjs bin/motepost.exe
