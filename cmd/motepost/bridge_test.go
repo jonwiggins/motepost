@@ -110,6 +110,16 @@ func TestBridge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The message_id a sender is told is the one inside the signed message.
+	mailbox, err := relay.NewClient(url, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued, err := mailbox.Fetch(stray); err != nil {
+		t.Fatal(err)
+	} else if m, err := peer.Verify(addr, queued, time.Now()); err != nil || m.ID != field(t, sent, "message_id") {
+		t.Fatal("send reported another message's ID", err)
+	}
 	fresh, err := peer.Seal(addr, []byte(`{"text":"queued"}`), 60, time.Now())
 	if err != nil {
 		t.Fatal(err)
