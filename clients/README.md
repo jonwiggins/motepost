@@ -209,7 +209,13 @@ record and that `motepost read` returns, whatever came between: a fault, a
 kill, a line that nobody could read, or a packet file that the sender has
 since replaced or removed. So a message can be announced twice. A message
 that reads as expired or damaged is not announced and gets no record, so a
-run with a wrong clock cannot hide live mail from the next one. If a fault
+run with a wrong clock cannot hide live mail from the next one. A wait reads
+the stored mail once, at its start, and after that only the mail that is not
+yet due. So mail that a clock running ahead made look expired waits for the
+next run, even if the clock is set right meanwhile. Each start reads again
+the stored mail that expired without a record, which takes a few
+milliseconds a message without the `cryptography` package. `motepost prune`
+removes such mail. If a fault
 follows an acceptance in the same pass, the command announces that mail,
 exits 0, and the fault shows on the next run. A stored message that cannot
 be read, or that other accounts can reach, is such a fault: the run first
