@@ -157,8 +157,10 @@ has no limit there.
 
 On Windows, continuous integration runs both suites against `motepost.exe`.
 The Python file skips its permission checks there, because Windows has no
-such bits. Keep the home in a folder that only your account can read. The
-directory checks of `motepost_wait.py` have not run on Windows.
+such bits. Keep the home in a folder that only your account can read. Of
+the checks `motepost_wait.py` makes, two run on Windows: it follows the
+process named by `--parent` without disturbing it, and it refuses a junction
+as a drop directory. The rest of its tests need POSIX permission bits.
 
 - **Timing.** The pure Python arithmetic is not constant-time, and Python
   cannot wipe a secret from memory. Install `cryptography` where an attacker

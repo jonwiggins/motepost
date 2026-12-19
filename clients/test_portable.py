@@ -1613,6 +1613,44 @@ class ParentCheck(unittest.TestCase):
             child.wait()
         self.assertIs(waiter._alive(child.pid), False)
 
+    def test_a_watched_process_is_followed_to_its_end(self):
+        # On Windows the watcher keeps a handle, because a process ID passes
+        # to a new process once the old one has ended.
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        watched = waiter._Process(child.pid)
+        try:
+            for _ in range(3):
+                self.assertIs(watched.alive(), True)
+            self.assertIsNone(child.poll(), "the check ended the process")
+            child.kill()
+            child.wait()
+            self.assertIs(watched.alive(), False)
+        finally:
+            watched.close()
+            child.kill()
+            child.wait()
+        watched.close()  # closing twice is harmless
+        gone = waiter._Process(child.pid)
+        self.assertIs(gone.alive(), False)
+        gone.close()
+
+
+@unittest.skipUnless(os.name == "nt", "Windows directory junctions")
+class Junctions(TempCase):
+    def test_a_junction_is_not_a_drop_directory(self):
+        # lstat calls a junction a directory. It leads to another one, and
+        # that one can be changed without the junction's own identity changing.
+        target, link = self.root / "target", self.root / "link"
+        target.mkdir()
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
+        self.assertEqual(made.returncode, 0)
+        try:
+            self.assertIsNotNone(waiter._drop_identity(str(target)))
+            self.assertIsNone(waiter._drop_identity(str(link)))
+        finally:
+            os.rmdir(link)  # removes the junction, not what it leads to
+        self.assertTrue(target.is_dir())
+
 
 class ErrorText(unittest.TestCase):
     def test_no_error_quotes_its_input(self):

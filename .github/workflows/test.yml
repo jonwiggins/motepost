@@ -24,6 +24,9 @@ jobs:
         with:
           enable-cache: false
       - run: scripts/test.sh
+      # An int is 32 bits wide here. One crash showed only on such a build.
+      - run: GOARCH=386 CGO_ENABLED=0 go test ./...
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
   # The shell script needs a POSIX shell and uv. Windows runs the same Go,
   # Python and JavaScript suites directly.
   windows:
