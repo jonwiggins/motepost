@@ -204,13 +204,17 @@ keeps status 2 even when its error line has nowhere to go.
 Every accepted message is announced at least once while it can still be
 read. The command accepts the mail, prints the line, and then records the
 announcement in a `told-…` directory beside the inbox's own in the home.
-Each run starts by announcing the unexpired messages in the inbox that have
-no such record, whatever came between: a fault, a kill, a line that nobody
-could read, or a packet file that the sender has since replaced or removed.
-So a message can be announced twice. If a fault follows an acceptance in the
-same pass, the command announces that mail, exits 0, and the fault shows on
-the next run. At the first wait for a sender, mail already in the inbox
-counts as announced.
+Each run starts by announcing the messages in the inbox that have no such
+record and that `motepost read` returns, whatever came between: a fault, a
+kill, a line that nobody could read, or a packet file that the sender has
+since replaced or removed. So a message can be announced twice. A message
+that reads as expired or damaged is not announced and gets no record, so a
+run with a wrong clock cannot hide live mail from the next one. If a fault
+follows an acceptance in the same pass, the command announces that mail,
+exits 0, and the fault shows on the next run. A stored message that cannot
+be read, or that other accounts can reach, is such a fault: the run first
+announces the mail it can. At the first wait for a sender, mail already in
+the inbox counts as announced.
 
 ## One-time delivery with MotePostPQ
 
