@@ -157,10 +157,13 @@ func TestPruneRemovesAStalePacketThatNoLongerVerifies(t *testing.T) {
 		if n, err := b.Prune(a.Address(), stored.Add(bound)); !errors.Is(err, ErrPacket) || n != 0 {
 			t.Fatal("removed 50 nanoseconds early", n, err)
 		}
-		if n, err := b.Prune(a.Address(), stored.Add(bound+50)); err != nil || n != 1 {
-			t.Fatal("a stale packet was kept", n, err)
-		}
-	} else if n, err := b.Prune(a.Address(), stored.Add(bound+time.Second)); err != nil || n != 1 {
+	}
+	// A file written on the second goes at the bound itself. Every file
+	// system keeps a whole second, so this holds the bound from above anywhere.
+	if err := os.Chtimes(refused, stored, stored); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := b.Prune(a.Address(), stored.Add(bound)); err != nil || n != 1 {
 		t.Fatal("a stale packet was kept", n, err)
 	}
 	if _, err := os.Lstat(refused); !errors.Is(err, os.ErrNotExist) {
@@ -211,6 +214,18 @@ func TestPruneRemovesAStalePacketThatNoLongerVerifies(t *testing.T) {
 		}
 		if _, err := os.Lstat(refused); err != nil {
 			t.Fatal("a file open to others was removed for its age", err)
+		}
+		// Nor one that cannot be read. The superuser reads anything.
+		if os.Geteuid() != 0 {
+			if err := os.Chmod(refused, 0); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := b.Prune(a.Address(), soon); err == nil || errors.Is(err, ErrPacket) || errors.Is(err, ErrExpired) || n != 0 {
+				t.Fatal("expected an unreadable file reported and kept", n, err)
+			}
+			if _, err := os.Lstat(refused); err != nil {
+				t.Fatal("an unreadable file was removed for its age", err)
+			}
 		}
 	}
 }
