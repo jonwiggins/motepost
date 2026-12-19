@@ -2138,6 +2138,25 @@ class RelayClient(TempCase):
         self.reply(200, whole + b"A" * mp.MAX_PACKET)
         self.assertEqual(outcome(reader.fetch, RELAY_ID)[0], "invalid_response")
 
+    def test_a_reply_must_state_its_length(self):
+        # A reply that ends where the connection closes could have been cut
+        # anywhere. It is refused even when it is whole.
+        whole = self.packet.encode("ascii")
+        reader = mp.Relay(self.url, READ_TOKEN)
+        for name, sent in (("whole", whole), ("cut", whole[:-8]), ("empty", b"")):
+            with self.subTest(reply=name):
+                def unframed(handler, sent=sent):
+                    handler.end_headers()
+                    handler.wfile.write(sent)
+
+                self.reply(200, unframed)
+                self.assertEqual(outcome(reader.fetch, RELAY_ID)[0], "invalid_response")
+        self.reply(200, lambda handler: (handler.end_headers(), handler.wfile.write(b'{"ids":[]}')))
+        self.assertEqual(outcome(reader.list)[0], "invalid_response")
+        # A reply with no body states that by its status.
+        self.reply(204)
+        reader.ack(RELAY_ID)
+
     def test_unreachable_and_slow_relays(self):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
