@@ -137,7 +137,7 @@ Another implementation can keep its state where the CLI does. Then a packet open
 - An accepted packet is kept as its exact ASCII characters in `inbox-H/ID`. `H` is the lowercase hex SHA-256 of the sender's address string. `ID` is the signed message ID. The directory has mode 0700 and the file 0600.
 - To accept, write the packet to a new file named `.pending-` plus random characters in that directory and sync it. Hard-link it to `ID`, remove the temporary name and sync the directory. The link fails if `ID` exists. That failure is the replay.
 - To read back, verify the stored packet again with the pinned sender and check that its ID equals the file name.
-- To prune, remove a stored packet only when it verifies and expired at least 120 seconds ago.
+- To prune, remove a stored packet only when it verifies and expired at least 120 seconds ago. One exception covers a stored packet that no longer verifies, such as one that an older release accepted under looser rules. It cannot say when it expires, so remove it once it was stored at least 605,040 seconds ago: the longest lifetime, the 120 seconds a creation time may lie ahead, and the 120 seconds above. No message stored then is still alive. The reference reads that time from the file's modification time, so a restore that sets file times back can make a record look older than it is.
 - Refuse a home, key, inbox directory or packet file that is a symlink, or that group or others can access. The CLI reports `permissions`.
 
 A file system without hard links cannot hold this layout. Keep replay records another way there, and do not share them with the CLI.

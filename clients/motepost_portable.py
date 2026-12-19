@@ -1434,6 +1434,23 @@ def _publish(path: str, data: bytes) -> None:
             pass
 
 
+def _stale(path: str, clock: int) -> bool:
+    """True for a stored packet too old to hold live mail, whatever it holds.
+
+    Its message was created at most _FUTURE_SKEW after the file was written
+    and lives at most MAX_TTL, and its record outlives it by _REPLAY_GRACE.
+    This trusts the file's modification time, which is when the inbox stored
+    the packet. A restore that sets file times back makes a record look
+    older than it is.
+    """
+    try:
+        status = os.lstat(path)
+    except OSError:
+        return False
+    age = clock * 10 ** 9 - status.st_mtime_ns  # whole nanoseconds: a float would round the boundary
+    return stat.S_ISREG(status.st_mode) and age >= (MAX_TTL + _FUTURE_SKEW + _REPLAY_GRACE) * 10 ** 9
+
+
 def _read_limited(path: str, limit: int) -> bytes:
     with open(path, "rb") as handle:
         return handle.read(limit + 1)
@@ -1612,9 +1629,11 @@ class Inbox:
 
         Only packets that still authenticate and have expired are removed, so
         live replay records stay. The two minutes keep a record in place for
-        an open that read the clock just before the expiry. If another stored
-        packet cannot be read, the first such error is raised after the pass
-        completes.
+        an open that read the clock just before the expiry. A stored packet
+        that no longer verifies, such as one an older release accepted, is
+        removed once it was stored too long ago to hold live mail. If another
+        stored packet cannot be read, the first such error is raised after
+        the pass completes.
         """
         _address_keys(sender)
         clock = _clock(now)
@@ -1632,23 +1651,26 @@ class Inbox:
         for name in names:
             if not valid_id(name):
                 continue
+            path = os.path.join(directory, name)
             try:
                 self.read(sender, name, clock)
                 continue
             except MotePostError as err:
                 if err.code == "not_found":
                     continue
-                if err.code != "expired":
+                unreadable = err.code == "invalid_packet" and _stale(path, clock)
+                if err.code != "expired" and not unreadable:
                     first = first or err
                     continue
+            if not unreadable:
+                try:
+                    self.read(sender, name, max(1, clock - _REPLAY_GRACE))
+                    continue  # expired less than the grace period ago
+                except MotePostError as err:
+                    if err.code != "expired":
+                        continue
             try:
-                self.read(sender, name, max(1, clock - _REPLAY_GRACE))
-                continue  # expired less than the grace period ago
-            except MotePostError as err:
-                if err.code != "expired":
-                    continue
-            try:
-                os.remove(os.path.join(directory, name))
+                os.remove(path)
             except FileNotFoundError:
                 continue
             except OSError:
@@ -1762,7 +1784,8 @@ def _bounded(base: Any, deadline: float) -> Any:
                     self._create_connection = connect
 
                 # http.client assigns the socket here: the plain one after
-                # connecting, then the TLS one after the handshake.
+                # connecting, then the TLS one after the handshake. What
+                # follows each, a handshake or the request, gets what is left.
                 @property
                 def sock(self) -> Any:
                     return self.__dict__.get("_held")
@@ -1773,10 +1796,12 @@ def _bounded(base: Any, deadline: float) -> Any:
                     if value is not None:
                         value.settimeout(left())
 
-                def send(self, data: Any) -> None:
-                    if self.sock is not None:
-                        self.sock.settimeout(left())
-                    super().send(data)
+                def _tunnel(self) -> None:
+                    super()._tunnel()
+                    # A proxy may take most of the time to answer. The
+                    # handshake that follows gets what is left, not the
+                    # time set before the proxy's reply was read.
+                    self.sock.settimeout(left())
 
             return super().do_open(Connection, req, **http_conn_args)
 
