@@ -9,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -329,15 +330,18 @@ func FuzzBody(f *testing.F) {
 		if _, err = b.Verify(a.Address(), p, instant); err != nil {
 			t.Fatal(err)
 		}
-		// The typed form loses nothing: what it writes reads back to the same bytes.
-		if first, err := body.Encode(); err == nil {
-			again, err := ParseBody(first)
-			if err != nil {
-				t.Fatalf("Encode wrote a body that ParseBody refuses: %s", first)
-			}
-			if second, err := again.Encode(); err != nil || !bytes.Equal(first, second) {
-				t.Fatalf("typed round trip changed the body:\n%s\n%s", first, second)
-			}
+		// The typed form loses nothing: an accepted body encodes, and what
+		// it writes holds the same content and is accepted again.
+		first, err := body.Encode()
+		if err != nil {
+			t.Fatalf("an accepted body does not encode: %s", raw)
+		}
+		var before, after any
+		if json.Unmarshal(raw, &before) != nil || json.Unmarshal(first, &after) != nil || !reflect.DeepEqual(before, after) {
+			t.Fatalf("the typed form changed the content:\n%s\n%s", raw, first)
+		}
+		if _, err := ParseBody(first); err != nil {
+			t.Fatalf("Encode wrote a body that ParseBody refuses: %s", first)
 		}
 	})
 }

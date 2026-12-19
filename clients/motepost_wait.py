@@ -12,7 +12,7 @@ per file, published under a name that ends in ".packet". Give --peer once per
 sender. Two senders may share a directory.
 
 The command polls the directories. When a file holds valid, unexpired mail
-from its pinned sender that this home has not accepted before, the command
+from its pinned sender that it has not announced before, the command
 accepts the mail into the home's inbox, as `motepost open` would, prints
 
     {"mail":[{"from":"mp1_...","id":"<32 hex characters>"}],"ignored":0,"next":"..."}
@@ -30,20 +30,25 @@ eight messages and takes them from the directories in turn, so one busy
 sender cannot keep another waiting.
 
 Exit status: 0 new mail. 1 nothing new: --once found none, --hours ran out,
-or the process named by --parent is gone. 2 bad arguments, or a home or
-directory that cannot be used, with one JSON error line on stderr. A
-directory that is replaced or opened to others while the command waits ends
-it with status 2.
+or the process named by --parent is gone. 2 bad arguments, a home or
+directory that cannot be used, or a notice that could not be written, with
+one JSON error line on stderr. A directory that is replaced or opened to
+others while the command waits ends it with status 2.
 
-Mail is accepted first and announced second. If a fault follows an
-acceptance in the same pass, the command still announces that mail and
-exits 0, and the fault shows on the next run. Only a kill between the two
-steps leaves mail in the inbox that was never announced.
+Every accepted message is announced at least once. The command accepts
+mail, writes the notice, and only then records the announcement, as an
+empty file HOME/told-H/ID beside the inbox's HOME/inbox-H/ID. A message in
+the inbox with no such record is announced by the next run, whatever came
+between: a fault, a kill, or a notice nobody could read. So a message can
+be announced twice. At the first wait for a sender, mail already in the
+inbox counts as announced. A message you open yourself after that is
+announced once too.
 
 Standard library only. Needs motepost_portable.py beside this file.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import stat
@@ -182,15 +187,68 @@ def _unjudged(drop, identity, judged):
             os.close(descriptor)
 
 
+def _record_dir(home, kind, sender):
+    """The directory for one sender: kind "inbox" is the shared layout, "told" is this command's own."""
+    return os.path.join(home, kind + "-" + hashlib.sha256(sender.encode("ascii")).hexdigest())
+
+
+def _mark_told(home, sender, message_id):
+    """Record that a message was announced."""
+    path = os.path.join(_record_dir(home, "told", sender), message_id)
+    try:
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600))
+    except FileExistsError:
+        pass
+
+
+def _was_told(home, sender, message_id):
+    return os.path.lexists(os.path.join(_record_dir(home, "told", sender), message_id))
+
+
+def _prepare_told(home, sender):
+    """Create or tidy one sender's record of announcements.
+
+    At the first wait for a sender, every message already in the inbox counts
+    as announced. Later, records go once the inbox no longer holds the message.
+    """
+    unusable = _Stop("io", "the home cannot be used")
+    told = _record_dir(home, "told", sender)
+    try:
+        try:
+            stored = {name for name in os.listdir(_record_dir(home, "inbox", sender)) if mp.valid_id(name)}
+        except FileNotFoundError:
+            stored = set()
+        try:
+            os.mkdir(told, 0o700)
+            first = True
+        except FileExistsError:
+            first = False
+        if not _is_private_dir(os.lstat(told)):
+            raise _Stop("permissions", "the home cannot be used")
+        if first:
+            for message_id in stored:
+                _mark_told(home, sender, message_id)
+        else:
+            for name in os.listdir(told):
+                if mp.valid_id(name) and name not in stored:
+                    os.remove(os.path.join(told, name))
+    except OSError:
+        raise unusable from None
+
+
 def _accept(inbox, senders, packet):
-    """Try the packet against each pinned sender. Return (sender, id), "seen", "later" or "bad"."""
+    """Try the packet against each pinned sender.
+
+    Returns ("new", sender, id) for mail accepted now, ("held", sender, id)
+    for mail the inbox already holds, "later" or "bad".
+    """
     verdict = "bad"
     for sender in senders:
         try:
-            return sender, inbox.open(sender, packet)["id"]
+            return "new", sender, inbox.open(sender, packet)["id"]
         except mp.MotePostError as err:
             if err.code == "replay":
-                return "seen"
+                return "held", sender, err.id
             if err.code == "future":
                 verdict = "later"  # the sender's clock is ahead. Look again on the next pass.
             elif err.code not in _PACKET_FAULTS:
@@ -198,11 +256,12 @@ def _accept(inbox, senders, packet):
     return verdict
 
 
-def _scan(inbox, peers, judged, ignored, mail):
+def _scan(inbox, home, peers, judged, ignored, mail):
     """Accept new mail, taking the directories in turn.
 
-    Appends up to _MAX_BATCH {"from", "id"} items to mail as each message is
-    accepted, so the caller still holds them if a later step fails.
+    Appends up to _MAX_BATCH {"from", "id"} items to mail: each message
+    accepted now, and each one the inbox holds that was never announced.
+    The caller still holds them if a later step fails.
     """
     opened = [(drop, senders, _unjudged(drop, identity, judged)) for drop, (identity, senders) in peers.items()]
     queues = list(opened)
@@ -223,8 +282,10 @@ def _scan(inbox, peers, judged, ignored, mail):
                     ignored.add((drop, name))
                     continue
                 ignored.discard((drop, name))
-                if result != "seen":
-                    mail.append({"from": result[0], "id": result[1]})
+                state, sender, message_id = result
+                item = {"from": sender, "id": message_id}
+                if item not in mail and (state == "new" or not _was_told(home, sender, message_id)):
+                    mail.append(item)
                     if len(mail) == _MAX_BATCH:
                         break
     finally:
@@ -271,6 +332,8 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
             raise _Stop("invalid_address", "expected a pinned mp1_ address")
         if not os.path.isabs(drop):
             raise _Stop("usage", "use an absolute path for each drop directory")
+        # A trailing separator would make lstat follow a symlink.
+        drop = drop.rstrip(os.sep + (os.altsep or "")) or drop
         identity = _drop_identity(drop)
         if identity is None:
             raise _Stop("permissions", "each drop directory must be a private directory (0700), not a symlink")
@@ -283,29 +346,42 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
         raise _Stop(err.code, "the home cannot be used") from None
     if any(inbox.address in senders for _, senders in peers.values()):
         raise _Stop("invalid_address", "a pinned sender is this home's own address")
+    for sender in sorted({sender for _, senders in peers.values() for sender in senders}):
+        _prepare_told(home, sender)
     judged, ignored = {}, set()
     deadline = None if hours is None else time.monotonic() + hours * 3600
+    born_to = os.getppid()
 
     def report(mail, status):
-        out.write(json.dumps({"mail": mail, "ignored": len(ignored), "next": NEXT}, separators=(",", ":")) + "\n")
-        out.flush()
+        try:
+            out.write(json.dumps({"mail": mail, "ignored": len(ignored), "next": NEXT}, separators=(",", ":")) + "\n")
+            out.flush()
+        except (AttributeError, OSError, ValueError):  # no stream, a closed one, or nobody reading
+            raise _Stop("io", "the notice could not be written") from None
+        # Only now is the mail announced. If recording fails, it is announced again.
+        for item in mail:
+            try:
+                _mark_told(home, item["from"], item["id"])
+            except OSError:
+                pass
         return status
 
     while True:
         mail = []
         try:
-            _scan(inbox, peers, judged, ignored, mail)
+            _scan(inbox, home, peers, judged, ignored, mail)
         except BaseException:
-            # Mail accepted before the fault is in the inbox already. A later
-            # run would meet it as a replay and say nothing, so announce it
-            # now. The fault shows again on the next run.
+            # Announce what was accepted before the fault now, not on the next
+            # run. The fault shows again then.
             if not mail:
                 raise
         if mail:
             return report(mail, 0)
         if once or (deadline is not None and time.monotonic() >= deadline):
             return report([], 1)
-        if parent is not None and not _alive(parent):
+        # An exited process that nobody has reaped still has its ID. If it was
+        # this command's parent, a new parent shows that it is gone.
+        if parent is not None and (not _alive(parent) or (parent == born_to and os.getppid() != born_to)):
             return 1  # nobody is left to tell
         time.sleep(every)
 
@@ -330,7 +406,7 @@ def main(argv=None):
             raise _Stop("usage", "give --home or set MOTEPOST_HOME")
         if not 0.1 <= options.every <= 3600 or (options.hours is not None and not options.hours > 0):
             raise _Stop("usage", "--every takes 0.1 to 3600 seconds and --hours a positive number")
-        if options.parent is not None and options.parent < 2:
+        if options.parent is not None and not 2 <= options.parent < 2 ** 31:
             raise _Stop("usage", "--parent takes a process ID")
         return wait(options.home, options.peer, options.every, options.hours, options.once, options.parent)
     except _Stop as stop:
@@ -344,4 +420,14 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    status = main()
+    try:
+        sys.stdout.flush()
+    except (AttributeError, OSError, ValueError):
+        # Nobody reads the output. Point it elsewhere, so that the
+        # interpreter's own flush at exit cannot replace the status.
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except (AttributeError, OSError, ValueError):
+            pass
+    sys.exit(status)

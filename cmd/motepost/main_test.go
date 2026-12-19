@@ -129,4 +129,9 @@ func TestErrors(t *testing.T) {
 			t.Error(tc.args, err, f.Code)
 		}
 	}
+	// The format is checked before the home is touched.
+	t.Setenv("MOTEPOST_HOME", filepath.Join(t.TempDir(), "absent"))
+	if _, err := run(strings.Fields("seal --to "+addr+" --format xml"), strings.NewReader(`{"text":"a"}`)); classify(err).Code != "usage" {
+		t.Error("the format was checked after the home", err)
+	}
 }
