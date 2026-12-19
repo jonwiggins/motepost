@@ -1901,6 +1901,12 @@ class InboxLocal(TempCase):
         os.utime(peer / ("e" * 32), (sent, sent))
         bound = mp.MAX_TTL + 120 + 120
         self.assertEqual(outcome(self.bob.prune, self.alice.address, now=sent + bound - 1)[0], "invalid_packet")
+        # The bound is exact, as in the executable: a file written 50
+        # nanoseconds into the second is not stale at the second itself.
+        os.utime(peer / ("e" * 32), ns=(sent * 10 ** 9 + 50, sent * 10 ** 9 + 50))
+        if os.lstat(peer / ("e" * 32)).st_mtime_ns == sent * 10 ** 9 + 50:  # the file system keeps such times
+            self.assertEqual(outcome(self.bob.prune, self.alice.address, now=sent + bound)[0], "invalid_packet")
+        os.utime(peer / ("e" * 32), (sent, sent))
         self.assertEqual(self.bob.prune(self.alice.address, now=sent + bound), 1)
         self.assertEqual([name for name in os.listdir(peer) if mp.valid_id(name)], [])
         # Age alone never removes mail that verifies and is still alive.
@@ -1909,6 +1915,15 @@ class InboxLocal(TempCase):
         os.utime(peer / late["id"], (sent - 10 * bound, sent - 10 * bound))
         self.assertEqual(self.bob.prune(self.alice.address, now=sent + mp.MAX_TTL - 1), 0)
         self.assertEqual(self.bob.read(self.alice.address, late["id"], now=sent + mp.MAX_TTL - 1), late)
+        # Only a packet that fails to verify is judged by its age. Mail ahead
+        # of the clock stays, and so does a file the inbox refuses to examine.
+        self.assertEqual(outcome(self.bob.prune, self.alice.address, now=sent - 3600)[0], "future")
+        self.assertEqual(self.bob.read(self.alice.address, late["id"], now=sent), late)
+        (peer / ("d" * 32)).write_bytes(b"mp1.garbage")
+        os.chmod(peer / ("d" * 32), 0o640)
+        os.utime(peer / ("d" * 32), (sent - 10 * bound, sent - 10 * bound))
+        self.assertEqual(outcome(self.bob.prune, self.alice.address, now=sent)[0], "permissions")
+        self.assertEqual(sorted(name for name in os.listdir(peer) if mp.valid_id(name)), sorted(["d" * 32, late["id"]]))
 
     def test_concurrent_opens_have_one_winner(self):
         packet = self.alice.seal(self.bob.address, {"text": "race"})

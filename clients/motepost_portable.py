@@ -1428,12 +1428,16 @@ def _stale(path: str, clock: int) -> bool:
 
     Its message was created at most _FUTURE_SKEW after the file was written
     and lives at most MAX_TTL, and its record outlives it by _REPLAY_GRACE.
+    This trusts the file's modification time, which is when the inbox stored
+    the packet. A restore that sets file times back makes a record look
+    older than it is.
     """
     try:
         status = os.lstat(path)
     except OSError:
         return False
-    return stat.S_ISREG(status.st_mode) and clock - status.st_mtime >= MAX_TTL + _FUTURE_SKEW + _REPLAY_GRACE
+    age = clock * 10 ** 9 - status.st_mtime_ns  # whole nanoseconds: a float would round the boundary
+    return stat.S_ISREG(status.st_mode) and age >= (MAX_TTL + _FUTURE_SKEW + _REPLAY_GRACE) * 10 ** 9
 
 
 def _read_limited(path: str, limit: int) -> bytes:

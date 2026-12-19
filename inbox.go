@@ -196,7 +196,9 @@ const replayGrace = 120 * time.Second
 const staleAfter = (MaxTTL+120)*time.Second + replayGrace
 
 // stale reports whether a stored packet is too old to hold live mail,
-// whatever it holds.
+// whatever it holds. It trusts the file's modification time, which is when
+// the inbox stored the packet. A restore that sets file times back makes a
+// record look older than it is.
 func stale(path string, now time.Time) bool {
 	f, err := os.Lstat(path)
 	return err == nil && f.Mode().IsRegular() && now.Sub(f.ModTime()) >= staleAfter

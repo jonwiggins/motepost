@@ -309,6 +309,7 @@ func TestUntrustedServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
+	var claimed atomic.Value
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -325,16 +326,74 @@ func TestUntrustedServer(t *testing.T) {
 				if r.URL.Path == route {
 					body = `{"ids":[]}`
 				}
-				io.WriteString(conn, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n"+body)
+				io.WriteString(conn, claimed.Load().(string)+" 200 OK\r\nConnection: close\r\n\r\n"+body)
 			}()
 		}
 	}()
 	unframed := clientFor(t, "http://"+listener.Addr().String(), dir, "read")
-	if packet, err := unframed.Fetch(id); err != ErrInvalidResponse {
-		t.Fatalf("a packet reply without a length: %q %v", packet, err)
+	// The version a status line claims changes nothing: the connection is HTTP/1.
+	for _, version := range []string{"HTTP/1.1", "HTTP/1.0", "HTTP/2.0", "HTTP/3.0", "HTTP/0.9"} {
+		claimed.Store(version)
+		if packet, err := unframed.Fetch(id); err != ErrInvalidResponse {
+			t.Fatalf("a packet reply without a length, as %s: %q %v", version, packet, err)
+		}
+		if ids, err := unframed.List(); err != ErrInvalidResponse {
+			t.Fatalf("a list reply without a length, as %s: %v %v", version, ids, err)
+		}
 	}
-	if ids, err := unframed.List(); err != ErrInvalidResponse {
-		t.Fatalf("a list reply without a length: %v %v", ids, err)
+}
+
+// A proxy may ask the relay over HTTP/1.0, which has no chunked encoding.
+// Unless the relay states a length, such a reply ends where the connection
+// closes, and the proxy passes on a cut one as whole.
+func TestRepliesStateTheirLength(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "boxes")
+	dir := newBox(t, root, "a")
+	s := start(t, root)
+	write := clientFor(t, s.URL, dir, "write")
+	long := "mp1." + strings.Repeat("A", 6000)
+	id, err := write.Post(long)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 120 { // enough IDs for a list that the server would not buffer whole
+		if _, err := write.Post(sample); err != nil {
+			t.Fatal(err)
+		}
+	}
+	token, err := os.ReadFile(filepath.Join(dir, "read.token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(version, path string) (*http.Response, []byte) {
+		t.Helper()
+		conn, err := net.Dial("tcp", s.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		fmt.Fprintf(conn, "GET %s %s\r\nHost: relay\r\nAuthorization: Bearer %s\r\n\r\n", path, version, strings.TrimSpace(string(token)))
+		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp, body
+	}
+	for _, version := range []string{"HTTP/1.0", "HTTP/1.1"} {
+		for _, path := range []string{route + "/" + id, route} {
+			resp, body := ask(version, path)
+			if resp.StatusCode != http.StatusOK || len(body) < 2048 || resp.ContentLength != int64(len(body)) {
+				t.Fatalf("%s %s: status %d, stated length %d, body %d", version, path, resp.StatusCode, resp.ContentLength, len(body))
+			}
+		}
+	}
+	if _, body := ask("HTTP/1.0", route+"/"+id); string(body) != long {
+		t.Fatal("the packet changed on the way")
 	}
 }
 

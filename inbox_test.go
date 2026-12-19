@@ -148,7 +148,19 @@ func TestPruneRemovesAStalePacketThatNoLongerVerifies(t *testing.T) {
 	if _, err := os.Lstat(refused); err != nil {
 		t.Fatal("a packet that might hold live mail was removed", err)
 	}
-	if n, err := b.Prune(a.Address(), stored.Add(bound)); err != nil || n != 1 {
+	// The bound is exact. A file written 50 nanoseconds into the second is
+	// not stale until that long after it, where the file system keeps such times.
+	if err := os.Chtimes(refused, stored.Add(50), stored.Add(50)); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := os.Lstat(refused); err == nil && f.ModTime().Equal(stored.Add(50)) {
+		if n, err := b.Prune(a.Address(), stored.Add(bound)); !errors.Is(err, ErrPacket) || n != 0 {
+			t.Fatal("removed 50 nanoseconds early", n, err)
+		}
+		if n, err := b.Prune(a.Address(), stored.Add(bound+50)); err != nil || n != 1 {
+			t.Fatal("a stale packet was kept", n, err)
+		}
+	} else if n, err := b.Prune(a.Address(), stored.Add(bound+time.Second)); err != nil || n != 1 {
 		t.Fatal("a stale packet was kept", n, err)
 	}
 	if _, err := os.Lstat(refused); !errors.Is(err, os.ErrNotExist) {
@@ -173,6 +185,33 @@ func TestPruneRemovesAStalePacketThatNoLongerVerifies(t *testing.T) {
 	}
 	if _, err := b.Read(a.Address(), kept.ID, soon); err != nil {
 		t.Fatal(err)
+	}
+	// Only a packet that fails to verify is judged by its age. Mail that
+	// lies ahead of the clock stays, however old its file looks.
+	before := stored.Add(-time.Hour)
+	if n, err := b.Prune(a.Address(), before); !errors.Is(err, ErrFuture) || n != 0 {
+		t.Fatal("expected mail ahead of the clock reported and kept", n, err)
+	}
+	if _, err := b.Read(a.Address(), kept.ID, soon); err != nil {
+		t.Fatal("mail ahead of the clock was removed for its age", err)
+	}
+	// So does a file that the inbox refuses to examine.
+	if runtime.GOOS != "windows" {
+		if err := os.WriteFile(refused, []byte("mp1.garbage"), 0640); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(refused, 0640); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(refused, long, long); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := b.Prune(a.Address(), soon); !errors.Is(err, ErrPrivate) || n != 0 {
+			t.Fatal("expected a file open to others reported and kept", n, err)
+		}
+		if _, err := os.Lstat(refused); err != nil {
+			t.Fatal("a file open to others was removed for its age", err)
+		}
 	}
 }
 
