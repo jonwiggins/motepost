@@ -401,6 +401,86 @@ func TestRepliesStateTheirLength(t *testing.T) {
 	}
 }
 
+// A relay that refuses an upload before it has read it closes the
+// connection on unread data. That resets the connection, and a client can
+// lose the answer and report the relay as unavailable.
+func TestRefusedUploadIsReadFirst(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "boxes")
+	dir := newBox(t, root, "a")
+	s := start(t, root)
+	reader, err := os.ReadFile(filepath.Join(dir, "read.token"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranger := writePrefix + strings.Repeat("0", 64)
+	dial := func() net.Conn {
+		t.Helper()
+		conn, err := net.Dial("tcp", s.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		return conn
+	}
+	answer := func(conn net.Conn, toTheEnd bool) *http.Response {
+		t.Helper()
+		conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+		input := bufio.NewReader(conn)
+		resp, err := http.ReadResponse(input, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if toTheEnd {
+			// The connection then ends in order. A reset is an error here.
+			if _, err := io.Copy(io.Discard, input); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return resp
+	}
+	half := strings.Repeat("A", 3000)
+	for _, tc := range []struct {
+		line, token string
+		status      int
+	}{
+		{"POST " + route, stranger, http.StatusUnauthorized},                          // a token the relay does not know
+		{"POST " + route, strings.TrimSpace(string(reader)), http.StatusUnauthorized}, // a token that may not post
+		{"POST " + route + "/r_" + strings.Repeat("0", 32), stranger, http.StatusMethodNotAllowed},
+		{"PUT " + route, stranger, http.StatusMethodNotAllowed},
+		{"POST /v1/other", stranger, http.StatusNotFound},
+	} {
+		conn := dial()
+		fmt.Fprintf(conn, "%s HTTP/1.1\r\nHost: relay\r\nAuthorization: Bearer %s\r\nConnection: close\r\nContent-Length: %d\r\n\r\n%s",
+			tc.line, tc.token, 2*len(half), half)
+		// Half of the upload is still to come, and the relay waits for it.
+		conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		if n, err := conn.Read(make([]byte, 1)); n != 0 || !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("%s: the relay answered before the upload had ended", tc.line)
+		}
+		io.WriteString(conn, half)
+		if status := answer(conn, true).StatusCode; status != tc.status {
+			t.Fatalf("%s: status %d, want %d", tc.line, status, tc.status)
+		}
+	}
+	// A client that waits for 100 Continue has sent no body yet. The relay
+	// refuses at once, does not ask for the upload, and says that it will
+	// close the connection.
+	conn := dial()
+	fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: relay\r\nAuthorization: Bearer %s\r\nExpect: 100-continue\r\nContent-Length: 6000\r\n\r\n", route, stranger)
+	if resp := answer(conn, false); resp.StatusCode != http.StatusUnauthorized || !resp.Close {
+		t.Fatalf("status %d, closing %v, for a client that waits for 100 Continue", resp.StatusCode, resp.Close)
+	}
+	// Of an upload it refuses, the relay reads no more than a packet may hold.
+	conn = dial()
+	fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: relay\r\nAuthorization: Bearer %s\r\nConnection: close\r\nContent-Length: %d\r\n\r\n", route, stranger, 4*maxPacket)
+	if _, err := io.WriteString(conn, strings.Repeat("A", maxPacket+1)); err != nil {
+		t.Fatal(err)
+	}
+	if status := answer(conn, true).StatusCode; status != http.StatusUnauthorized {
+		t.Fatalf("status %d for an upload longer than a packet", status)
+	}
+}
+
 func TestTLSAndDistinctIDs(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "boxes")
 	dir := newBox(t, root, "a")
