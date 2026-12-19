@@ -94,7 +94,14 @@ func TestConcurrentInitAndAccept(t *testing.T) {
 	if _, err := b.Read(a.Address(), id, after); !errors.Is(err, ErrExpired) {
 		t.Fatal(err)
 	}
-	if n, err := b.Prune(a.Address(), after); err != nil || n != 1 {
+	// A record outlives its message by the grace period, so an open that
+	// read the clock just before the expiry still meets it.
+	for _, kept := range []time.Time{after, after.Add(replayGrace - time.Second)} {
+		if n, err := b.Prune(a.Address(), kept); err != nil || n != 0 {
+			t.Error("pruned within the grace period", n, err)
+		}
+	}
+	if n, err := b.Prune(a.Address(), after.Add(replayGrace)); err != nil || n != 1 {
 		t.Error(n, err)
 	}
 	if _, err := b.Accept(a.Address(), p, after); !errors.Is(err, ErrExpired) {

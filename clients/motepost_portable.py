@@ -61,7 +61,7 @@ import urllib.request
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 __all__ = [
-    "MAX_BODY", "MAX_PACKET", "MAX_TTL", "DEFAULT_TTL", "TENSOR_TYPE",
+    "MAX_BODY", "MAX_PACKET", "MAX_TTL", "DEFAULT_TTL", "MAX_NUMBER", "TENSOR_TYPE",
     "MotePostError", "Identity", "Inbox", "MemoryLedger", "Relay",
     "valid_address", "valid_id", "valid_body", "crypto_backend",
     "text_part", "bytes_part", "part_bytes", "tensor_part", "read_tensor",
@@ -71,6 +71,8 @@ MAX_BODY = 262144
 MAX_PACKET = 524288
 MAX_TTL = 604800
 DEFAULT_TTL = 86400
+MAX_NUMBER = 800  # characters in the spelling of one JSON number
+_REPLAY_GRACE = 120  # seconds a replay record outlives its message
 TENSOR_TYPE = "application/vnd.motepost.tensor"
 
 _MAX_SAFE = 9007199254740991
@@ -718,6 +720,9 @@ class _Json:
         if m is None:
             raise _Reject("invalid JSON value")
         token = m.group()
+        # Parsers disagree about a longer spelling whose digits offset its exponent.
+        if len(token) > MAX_NUMBER:
+            raise _Reject("number too long")
         if m.group(1) is None and m.group(2) is None:
             # No valid integer token longer than 20 characters fits 64 bits.
             if len(token) > 20:
@@ -1464,14 +1469,16 @@ class MemoryLedger:
         """Hold `key` until Unix second `expires`. True the first time, False while it is held.
 
         `now` defaults to the system clock. It only decides which expired
-        keys to drop.
+        keys to drop, and none is dropped until two minutes after it expired.
         """
         if not isinstance(key, str) or isinstance(expires, bool) or not isinstance(expires, int):
             raise TypeError("expected reserve(key, expires)")
         clock = _clock(now)
         with self._lock:
             if len(self._expiry) >= self._sweep_at:
-                for held in [k for k, until in self._expiry.items() if until <= clock]:
+                # A record outlives its message by a grace period. An open
+                # that read the clock just before the expiry still meets it.
+                for held in [k for k, until in self._expiry.items() if until + _REPLAY_GRACE <= clock]:
                     del self._expiry[held]
                 self._sweep_at = max(64, 2 * len(self._expiry))
             if key in self._expiry:
@@ -1598,13 +1605,16 @@ class Inbox:
         return message
 
     def prune(self, sender: str, now: Optional[int] = None) -> int:
-        """Remove this sender's expired packets and return how many were removed.
+        """Remove this sender's packets that expired at least two minutes ago. Returns how many.
 
         Only packets that still authenticate and have expired are removed, so
-        live replay records stay. If another stored packet cannot be read,
-        the first such error is raised after the pass completes.
+        live replay records stay. The two minutes keep a record in place for
+        an open that read the clock just before the expiry. If another stored
+        packet cannot be read, the first such error is raised after the pass
+        completes.
         """
         _address_keys(sender)
+        clock = _clock(now)
         directory = self._peer_dir(sender)
         try:
             try:
@@ -1620,13 +1630,19 @@ class Inbox:
             if not valid_id(name):
                 continue
             try:
-                self.read(sender, name, now)
+                self.read(sender, name, clock)
                 continue
             except MotePostError as err:
                 if err.code == "not_found":
                     continue
                 if err.code != "expired":
                     first = first or err
+                    continue
+            try:
+                self.read(sender, name, max(1, clock - _REPLAY_GRACE))
+                continue  # expired less than the grace period ago
+            except MotePostError as err:
+                if err.code != "expired":
                     continue
             try:
                 os.remove(os.path.join(directory, name))
@@ -1671,6 +1687,11 @@ class Relay:
     methods raise `invalid_packet`, `invalid_id`, `unauthorized`,
     `not_found`, `full`, `unavailable` or `invalid_response`. Error messages
     are fixed strings and never echo the relay's response.
+
+    `timeout`, in seconds, bounds each wait on the connection. Reading a
+    reply's body also ends once that long has passed since the call began.
+    A relay that sends its reply very slowly can still hold a call longer
+    than `timeout`. Run the call under your own deadline where that matters.
     """
 
     def __init__(self, origin: str, token: str, timeout: float = 15.0):
@@ -1761,16 +1782,25 @@ class Relay:
                     raise MotePostError("invalid_packet", "invalid relay packet")
                 raise MotePostError("unavailable", "relay unavailable")
             body = b""
+            # read1 returns after one read of the socket. read would wait for
+            # the whole length, and a reply that trickles in could then hold
+            # the call far past its deadline.
+            read = getattr(response, "read1", response.read)
             try:
                 while len(body) <= limit:
-                    chunk = response.read(min(65536, limit + 1 - len(body)))
+                    chunk = read(min(65536, limit + 1 - len(body)))
                     if not chunk:
                         break
                     body += chunk
                     if time.monotonic() > deadline:
                         raise OSError("timed out")
+                # read1 reports a connection that closed early as the end of
+                # the reply. The length still owed tells the two apart.
+                if len(body) <= limit and getattr(response, "length", None):
+                    raise OSError("the reply ended early")
             except Exception:
-                raise MotePostError("invalid_response", "invalid relay response") from None
+                # The reply stopped part way: a timeout or a dropped connection.
+                raise MotePostError("unavailable", "relay unavailable") from None
             if len(body) > limit:
                 raise MotePostError("invalid_response", "invalid relay response")
             return body

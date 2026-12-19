@@ -36,6 +36,7 @@ Accepting an invalid case is a security defect. Rejecting a valid one is an inte
 - Reject duplicate member names at every depth, compared after unescaping. Match names exactly, without case folding.
 - Envelope integers are lexical. `1.0`, `1e0`, `"1"` and `null` are not the integer 1. Body numbers are judged by value.
 - Count the digits of an exponent before converting the number. Past five, after the sign and leading zeros, reject it. Number parsers stop agreeing there: one that caps the exponent while it reads misjudges `0.000…01e100000`.
+- Count the characters of a number before converting it. Past 800, reject it. One widely used parser stops counting the digits before the point after the 800th. A negative exponent can bring such a number back above the safe range, and that parser then reads it as almost zero. Within 800 characters, round with every digit: the corpus has numbers that differ from a midpoint only in their last one.
 - A dimension in a tensor `shape` is judged by value. `2.0` and `2e0` are the dimension 2.
 - Check the signature over the decrypted bytes before parsing them. Compare `from` and `to` as whole strings. Report a malformed message as `invalid_packet` whatever its times say.
 - Verify the signature exactly. Reject a scalar that is not reduced. Compare the recomputed point with the signature's first half as bytes. A library that decodes that half first accepts two more encodings of the same point.

@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"io"
 	"strings"
 	"time"
@@ -46,15 +45,13 @@ func bridge(name string, f map[string]string, stdin io.Reader) (any, error) {
 		}
 		if t.Name == "ack" {
 			// No session remembers a receive here. Require proof instead that
-			// the queued item is mail this inbox already holds.
-			var args struct {
-				ID string `json:"id"`
-			}
-			if json.Unmarshal(raw, &args) == nil {
-				if packet, err := s.in.Fetch(args.ID); err == nil {
+			// the queued item is mail this inbox already holds. Check the
+			// arguments first, so a malformed call never reaches the relay.
+			if _, id, err := t.arguments(raw); err == nil {
+				if packet, err := s.in.Fetch(id); err == nil {
 					if m, err := s.local.Verify(s.peer, packet, time.Now()); err == nil {
 						if _, err := s.local.Read(s.peer, m.ID, time.Now()); err == nil {
-							s.received = []string{args.ID}
+							s.received = []string{id}
 						}
 					}
 				}

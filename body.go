@@ -8,12 +8,15 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 const (
 	// MaxParts bounds the typed attachments in one body.
 	MaxParts = 16
+	// MaxNumber is the longest spelling of one JSON number, in characters.
+	MaxNumber = 800
 	// TensorType marks a dense array part. The bytes are the elements in
 	// row-major order, little-endian, with no header. See docs/content.md.
 	TensorType = "application/vnd.motepost.tensor"
@@ -70,6 +73,9 @@ type Accept struct {
 	Types  []string `json:"types,omitzero"`
 	Spaces []string `json:"spaces,omitzero"`
 	Langs  []string `json:"langs,omitzero"`
+	// Other holds the members this release does not know, as one JSON
+	// object in their original order. They are carried, never interpreted.
+	Other jsontext.Value `json:",embed"`
 }
 
 func (p Part) MarshalJSON() ([]byte, error) {
@@ -115,8 +121,11 @@ func portable(raw []byte) bool {
 			return false
 		}
 		if t.Kind() == '0' {
+			if !plainNumber(t.String()) {
+				return false
+			}
 			n, err := t.Float()
-			if err != nil || math.Abs(n) > 9007199254740991 || !plainExponent(t.String()) {
+			if err != nil || math.Abs(n) > 9007199254740991 {
 				return false
 			}
 		}
@@ -126,12 +135,14 @@ func portable(raw []byte) bool {
 	}
 }
 
-// plainExponent reports whether a number's exponent is below 100000 in
-// magnitude. Beyond that, parsers disagree about a number whose digits
-// offset its exponent, and Go's is among those that misjudge it.
-func plainExponent(number string) bool {
+// plainNumber reports whether a number is spelled in at most MaxNumber
+// characters with an exponent below 100000 in magnitude. Outside those
+// bounds parsers disagree about a number whose digits offset its exponent.
+// Go's is among them: it caps the exponent while reading it, and its exact
+// path stops counting digits before the point after the 800th.
+func plainNumber(number string) bool {
 	_, exponent, _ := strings.Cut(strings.ToLower(number), "e")
-	return len(strings.TrimLeft(exponent, "+-0")) <= 5
+	return len(number) <= MaxNumber && len(strings.TrimLeft(exponent, "+-0")) <= 5
 }
 
 // text reads a JSON string. Absent, null and other kinds are all refused.
@@ -161,6 +172,38 @@ func hints(v jsontext.Value, grammar *regexp.Regexp) ([]string, bool) {
 		list = append(list, s)
 	}
 	return list, true
+}
+
+// others returns the members of a valid JSON object whose names are not
+// listed, as an object in the same order, or nil if there are none.
+func others(object jsontext.Value, known ...string) jsontext.Value {
+	d := jsontext.NewDecoder(bytes.NewReader(object))
+	if _, err := d.ReadToken(); err != nil {
+		return nil
+	}
+	var out []byte
+	for d.PeekKind() == '"' {
+		raw, err := d.ReadValue()
+		var name string
+		if err != nil || json.Unmarshal(raw, &name) != nil {
+			return nil
+		}
+		raw = bytes.Clone(raw)
+		value, err := d.ReadValue()
+		if err != nil {
+			return nil
+		}
+		if slices.Contains(known, name) {
+			continue
+		}
+		out = append(append(append(out, ","...), raw...), ':')
+		out = append(out, value...)
+	}
+	if out == nil {
+		return nil
+	}
+	out[0] = '{'
+	return append(out, '}')
 }
 
 func parseBody(raw jsontext.Value) (*Body, bool) {
@@ -195,7 +238,7 @@ func parseBody(raw jsontext.Value) (*Body, bool) {
 		if w.Accept.Kind() != '{' || json.Unmarshal(w.Accept, &a) != nil {
 			return nil, false
 		}
-		b.Accept = &Accept{}
+		b.Accept = &Accept{Other: others(w.Accept, "types", "spaces", "langs")}
 		for name, field := range map[string]struct {
 			list    *[]string
 			grammar *regexp.Regexp

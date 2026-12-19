@@ -1,6 +1,7 @@
 package motepost
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"os"
@@ -29,6 +30,8 @@ func TestDocumentedBodies(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// A Windows checkout may hold CRLF line endings.
+		page = bytes.ReplaceAll(page, []byte("\r\n"), []byte("\n"))
 		for _, m := range block.FindAllSubmatch(page, -1) {
 			var object map[string]jsontext.Value
 			if json.Unmarshal(m[1], &object) != nil {

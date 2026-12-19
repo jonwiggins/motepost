@@ -185,7 +185,13 @@ func (s *Inbox) Read(from, id string, now time.Time) (*Message, error) {
 	return m, err
 }
 
-// Prune only authenticated, expired packets. Never remove live replay state.
+// replayGrace is how long a record outlives its message. An open that read
+// the clock just before a message expired still meets the record then, even
+// if a prune ran in between.
+const replayGrace = 120 * time.Second
+
+// Prune removes this sender's authenticated packets that expired at least
+// replayGrace ago. It never removes live replay state.
 func (s *Inbox) Prune(from string, now time.Time) (int, error) {
 	dir := s.dir(from)
 	if err := private(dir, true); err != nil {
@@ -212,6 +218,9 @@ func (s *Inbox) Prune(from string, now time.Time) (int, error) {
 			if firstErr == nil {
 				firstErr = err
 			}
+			continue
+		}
+		if _, err := s.Read(from, e.Name(), now.Add(-replayGrace)); !errors.Is(err, ErrExpired) {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {

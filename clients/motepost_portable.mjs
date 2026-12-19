@@ -24,6 +24,11 @@ export const MAX_PACKET = 524288;
 export const MAX_TTL = 604800;
 /** Lifetime used when `ttl` is omitted, in seconds. */
 export const DEFAULT_TTL = 86400;
+/** Longest spelling of one JSON number, in characters. */
+export const MAX_NUMBER = 800;
+
+/** Seconds a replay record outlives its message. */
+const REPLAY_GRACE = 120;
 /** Media type of a dense array part. See docs/content.md. */
 export const TENSOR_TYPE = "application/vnd.motepost.tensor";
 
@@ -333,6 +338,8 @@ function parseJSON(text, maxDepth, envelope = false) {
       while (text.charCodeAt(lead) === 48) lead++;
       if (i - lead > 5) throw BAD;
     }
+    // Nor do they agree about a longer spelling whose digits offset its exponent.
+    if (i - start > MAX_NUMBER) throw BAD;
     const v = Number(text.slice(start, i));
     if (!lexical && !(Math.abs(v) <= Number.MAX_SAFE_INTEGER)) throw BAD;
     return v;
@@ -1198,14 +1205,17 @@ export class MemoryLedger {
   /**
    * Reserve `key` until Unix second `expires`. Returns true the first time and
    * false while the key is held. `now` defaults to the system clock and only
-   * decides which expired keys to drop.
+   * decides which expired keys to drop. None is dropped until two minutes
+   * after it expired.
    */
   reserve(key, expires, now = Math.floor(Date.now() / 1000)) {
     if (typeof key !== "string" || typeof expires !== "number" || typeof now !== "number") {
       throw new TypeError("Expected reserve(key, expires)");
     }
     if (this.#expiry.size >= this.#sweepAt) {
-      for (const [held, until] of this.#expiry) if (until <= now) this.#expiry.delete(held);
+      // A record outlives its message by a grace period. An open that read
+      // the clock just before the expiry still meets it.
+      for (const [held, until] of this.#expiry) if (until + REPLAY_GRACE <= now) this.#expiry.delete(held);
       this.#sweepAt = Math.max(64, 2 * this.#expiry.size);
     }
     if (this.#expiry.has(key)) return false;
@@ -1333,8 +1343,9 @@ export function relay(origin, token, { timeout = 15000, fetch: send = globalThis
       }
       try {
         return await readBody(response, limit);
-      } catch {
-        throw fault("invalid_response");
+      } catch (error) {
+        // A reply that stops part way is a timeout or a dropped connection. One that is too long is the relay's fault.
+        throw fault(error === BAD ? "invalid_response" : "unavailable");
       }
     } finally {
       clearTimeout(timer);

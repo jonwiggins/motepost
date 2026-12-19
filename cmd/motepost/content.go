@@ -186,14 +186,17 @@ func readNpy(file []byte) (string, []int, []byte, error) {
 	if len(file) < 12 {
 		return "", nil, nil, bad
 	}
-	start, size := 10, int(binary.LittleEndian.Uint16(file[8:]))
+	start, size := 10, uint64(binary.LittleEndian.Uint16(file[8:]))
 	if file[6] > 1 {
-		start, size = 12, int(binary.LittleEndian.Uint32(file[8:]))
+		start, size = 12, uint64(binary.LittleEndian.Uint32(file[8:]))
 	}
-	if file[6] < 1 || file[6] > 3 || size > 4096 || len(file) < start+size {
+	// Compare before converting. As an int on a 32-bit machine, a large
+	// size is negative and would pass a signed check.
+	if file[6] < 1 || file[6] > 3 || size > 4096 || uint64(len(file)-start) < size {
 		return "", nil, nil, bad
 	}
-	m := npyHeader.FindSubmatch(file[start : start+size])
+	end := start + int(size)
+	m := npyHeader.FindSubmatch(file[start:end])
 	if m == nil || npyTypes[string(m[1])] == "" {
 		return "", nil, nil, bad
 	}
@@ -207,7 +210,7 @@ func readNpy(file []byte) (string, []int, []byte, error) {
 			shape = append(shape, n)
 		}
 	}
-	return npyTypes[string(m[1])], shape, file[start+size:], nil
+	return npyTypes[string(m[1])], shape, file[end:], nil
 }
 
 func writeNpy(t *mp.Tensor) ([]byte, error) {
@@ -275,6 +278,11 @@ func encodeElement(out *bytes.Buffer, s, dtype string) bool {
 	var bits uint64
 	var err error
 	width := 0
+	// The same bound as a number in a body. Past it the float parser can
+	// misplace the decimal point.
+	if len(s) > mp.MaxNumber {
+		return false
+	}
 	switch {
 	case dtype == "bool":
 		if width = 1; s == "true" || s == "1" {

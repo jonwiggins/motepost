@@ -145,6 +145,7 @@ func bodyCases() []bodyCase {
 	ok("negative zero", `{"data":-0}`)
 	ok("exponent with leading zeros", `{"data":[1e0000000001,5E-000000,0e99999]}`)
 	ok("exponent forms", `{"data":[1E3,1e+3,1e-3,0.0]}`)
+	ok("exponents of five digits", `{"data":[1e-99999,0E+99999,-0e-99999,1e-0000099999]}`)
 	ok("surrounding JSON whitespace", " \t\r\n{ \"text\" : \"padded\" } \n")
 	ok("reply to a message ID", `{"text":"hello","reply_to":"00112233445566778899aabbccddeeff"}`)
 	ok("U+FEFF is not whitespace", `{"text":"\ufeff"}`)
@@ -227,6 +228,7 @@ func bodyCases() []bodyCase {
 	no("negative overflow", `{"data":-1e900}`)
 	no("zero with an exponent of 100000", `{"data":0e100000}`)
 	no("exponent of -100000", `{"data":1e-100000}`)
+	no("exponent of 100000 behind leading zeros", `{"data":0e+000100000}`)
 	no("leading zero", `{"data":01}`)
 	no("missing integer part", `{"data":.5}`)
 	no("missing fraction", `{"data":1.}`)
@@ -286,14 +288,29 @@ func bodyCases() []bodyCase {
 	no("numeric part text", `{"text":"x","parts":[{"type":"text/plain","text":5}]}`)
 	no("part text with null bytes member", `{"text":"x","parts":[{"type":"text/plain","text":"a","bytes":null}]}`)
 	big(false, "33 nested containers", `{"data":`+strings.Repeat("[", 32), "", 0, "0"+strings.Repeat("]", 32)+"}")
-	// The value is 1 in each of the next four. Only the exponent differs.
-	big(true, "exponent of 99999 offset by leading zeros", `{"data":0.`, "0", 99998, `1e99999}`)
-	big(true, "exponent of -99999 offset by trailing zeros", `{"data":1`, "0", 99999, `e-99999}`)
-	big(false, "exponent of 100000 offset by leading zeros", `{"data":0.`, "0", 99999, `1e100000}`)
-	big(false, "exponent of -100000 offset by trailing zeros", `{"data":1`, "0", 100000, `e-100000}`)
-	big(false, "value above the safe range behind leading zeros", `{"data":0.`, "0", 50000, `1e50020}`)
-	big(true, "largest safe integer behind leading zeros", `{"data":0.`, "0", 50000, `9007199254740991e50016}`)
-	big(false, "one above the largest safe integer behind leading zeros", `{"data":0.`, "0", 50000, `9007199254740992e50016}`)
+	// A number is spelled in at most 800 characters. The value is 1 in the
+	// first four, and digits offset the exponent in each.
+	big(true, "number of 800 characters: 1, 794 zeros, e-794", `{"data":1`, "0", 794, `e-794}`)
+	big(false, "number of 801 characters: 1, 795 zeros, e-795", `{"data":1`, "0", 795, `e-795}`)
+	big(true, "number of 800 characters: 0., 793 zeros, 1e794", `{"data":0.`, "0", 793, `1e794}`)
+	big(false, "number of 801 characters: 0., 794 zeros, 1e795", `{"data":0.`, "0", 794, `1e795}`)
+	big(true, "number of 800 characters that rounds to zero", `{"data":0.`, "0", 797, `1}`)
+	big(false, "number of 801 characters that rounds to zero", `{"data":0.`, "0", 798, `1}`)
+	big(true, "negative number of 800 characters", `{"data":-0.`, "0", 796, `1}`)
+	big(false, "negative number of 801 characters", `{"data":-0.`, "0", 797, `1}`)
+	big(false, "integer of 800 digits", `{"data":1`, "0", 799, `}`)
+	// Within the limit, every digit still counts toward the rounding.
+	big(false, "800 characters just above the midpoint over the safe range", `{"data":9007199254740991.5`, "0", 781, `1}`)
+	big(true, "800 characters just below the midpoint over the safe range", `{"data":9007199254740991.4`, "9", 782, `}`)
+	big(true, "800 characters just above the midpoint under the largest safe integer", `{"data":9007199254740990.5`, "0", 781, `1}`)
+	big(true, "largest safe integer behind 777 leading zeros", `{"data":0.`, "0", 777, `9007199254740991e793}`)
+	big(false, "one above the largest safe integer behind 777 leading zeros", `{"data":0.`, "0", 777, `9007199254740992e793}`)
+	// The value is 9007199254740993 and a little. A parser that stops
+	// counting digits before the point after the 800th reads almost zero.
+	big(false, "1035 digits before the point brought back by e-1019", `{"data":90071992547409930000000000000000001`, "0", 1000, `e-1019}`)
+	// These two were valid before the length rule, with the value 1.
+	big(false, "exponent of 99999 offset by 99998 leading zeros", `{"data":0.`, "0", 99998, `1e99999}`)
+	big(false, "exponent of -99999 offset by 99999 trailing zeros", `{"data":1`, "0", 99999, `e-99999}`)
 	big(false, "one byte over the largest body", `{"text":"`, "x", MaxBody-10, `"}`)
 
 	no("tensor as text", fmt.Sprintf(`{"text":"t","parts":[{"type":%q,"text":"[1,2]","meta":{"dtype":"uint8","shape":[2]}}]}`, TensorType))
