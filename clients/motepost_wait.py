@@ -32,17 +32,19 @@ sender cannot keep another waiting.
 Exit status: 0 new mail. 1 nothing new: --once found none, --hours ran out,
 or the process named by --parent is gone. 2 bad arguments, a home or
 directory that cannot be used, or a notice that could not be written, with
-one JSON error line on stderr. A directory that is replaced or opened to
-others while the command waits ends it with status 2.
+one JSON error line on stderr where stderr can be written. A directory that
+is replaced or opened to others while the command waits ends it with
+status 2.
 
-Every accepted message is announced at least once. The command accepts
-mail, writes the notice, and only then records the announcement, as an
-empty file HOME/told-H/ID beside the inbox's HOME/inbox-H/ID. A message in
-the inbox with no such record is announced by the next run, whatever came
-between: a fault, a kill, or a notice nobody could read. So a message can
-be announced twice. At the first wait for a sender, mail already in the
-inbox counts as announced. A message you open yourself after that is
-announced once too.
+Every accepted message is announced at least once while it can still be
+read. The command accepts mail, writes the notice, and only then records
+the announcement, as an empty file HOME/told-H/ID beside the inbox's
+HOME/inbox-H/ID. Each run starts by announcing the unexpired messages in
+the inbox that have no such record, whatever came between: a fault, a
+kill, a notice nobody could read, or a packet file that has since gone.
+So a message can be announced twice. At the first wait for a sender, mail
+already in the inbox counts as announced. A message you open yourself
+after that is announced once too.
 
 Standard library only. Needs motepost_portable.py beside this file.
 """
@@ -53,7 +55,12 @@ import json
 import os
 import stat
 import sys
+import tempfile
 import time
+
+# Read before anything slow. If the process named by --parent is this
+# command's parent, a later change of parent shows that it has gone.
+_BORN_TO = os.getppid()
 
 sys.dont_write_bytecode = True
 import motepost_portable as mp  # noqa: E402
@@ -86,6 +93,18 @@ def _is_private_dir(status):
     return stat.S_ISDIR(status.st_mode) and not (_POSIX and status.st_mode & 0o077)
 
 
+def _plain(path, rules=os.path):
+    """Drop trailing separators and "." parts. With them, lstat would follow a symlink."""
+    drive, rest = rules.splitdrive(path)
+    separators = rules.sep + (rules.altsep or "")
+    while True:
+        trimmed = rest.rstrip(separators)
+        if len(trimmed) > 1 and trimmed[-1] == "." and trimmed[-2] in separators:
+            rest = trimmed[:-1]
+        else:
+            return drive + (trimmed or rest[:1])  # the root stays the root
+
+
 def _drop_identity(path):
     """Return (device, inode) of a private directory that is not a symlink, or None."""
     try:
@@ -108,7 +127,8 @@ def _open_drop(drop, identity):
             raise changed
         return None
     try:
-        descriptor = os.open(drop, os.O_RDONLY | _DIRECTORY | _NOFOLLOW)
+        # A link here leads to some other directory, which the identity check refuses.
+        descriptor = os.open(drop, os.O_RDONLY | _DIRECTORY)
     except OSError:
         raise changed from None
     try:
@@ -196,7 +216,7 @@ def _mark_told(home, sender, message_id):
     """Record that a message was announced."""
     path = os.path.join(_record_dir(home, "told", sender), message_id)
     try:
-        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600))
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))  # O_EXCL never follows a link
     except FileExistsError:
         pass
 
@@ -206,12 +226,11 @@ def _was_told(home, sender, message_id):
 
 
 def _prepare_told(home, sender):
-    """Create or tidy one sender's record of announcements.
+    """Create or tidy one sender's record of announcements. Return the IDs of stored mail that has none.
 
     At the first wait for a sender, every message already in the inbox counts
     as announced. Later, records go once the inbox no longer holds the message.
     """
-    unusable = _Stop("io", "the home cannot be used")
     told = _record_dir(home, "told", sender)
     try:
         try:
@@ -225,15 +244,47 @@ def _prepare_told(home, sender):
             first = False
         if not _is_private_dir(os.lstat(told)):
             raise _Stop("permissions", "the home cannot be used")
+        # Without a place to record them, every run would announce the same
+        # messages again. Find that out before accepting anything.
+        with tempfile.TemporaryFile(dir=told):
+            pass
         if first:
             for message_id in stored:
                 _mark_told(home, sender, message_id)
-        else:
-            for name in os.listdir(told):
-                if mp.valid_id(name) and name not in stored:
+            return []
+        recorded = set()
+        for name in os.listdir(told):
+            if mp.valid_id(name):
+                if name in stored:
+                    recorded.add(name)
+                else:
                     os.remove(os.path.join(told, name))
+        return sorted(stored - recorded)
     except OSError:
-        raise unusable from None
+        raise _Stop("io", "the home cannot be used") from None
+
+
+def _unannounced(inbox, home, pending, mail):
+    """Move stored mail that was never announced from pending into mail, up to the batch limit.
+
+    This does not depend on the packet's file, which may have gone from its
+    drop directory. Mail that has expired can no longer be read, so it gets
+    its record without a notice.
+    """
+    while pending and len(mail) < _MAX_BATCH:
+        sender, message_id = pending.pop(0)
+        try:
+            inbox.read(sender, message_id)
+        except mp.MotePostError as err:
+            if err.code == "expired":
+                try:
+                    _mark_told(home, sender, message_id)
+                except OSError:
+                    pass
+            elif err.code in ("io", "permissions"):
+                raise _Stop(err.code, "the home cannot be used") from None
+            continue
+        mail.append({"from": sender, "id": message_id})
 
 
 def _accept(inbox, senders, packet):
@@ -330,8 +381,7 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
             raise _Stop("invalid_address", "expected a pinned mp1_ address")
         if not os.path.isabs(drop):
             raise _Stop("usage", "use an absolute path for each drop directory")
-        # A trailing separator would make lstat follow a symlink.
-        drop = drop.rstrip(os.sep + (os.altsep or "")) or drop
+        drop = _plain(drop)
         identity = _drop_identity(drop)
         if identity is None:
             raise _Stop("permissions", "each drop directory must be a private directory (0700), not a symlink")
@@ -344,18 +394,15 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
         raise _Stop(err.code, "the home cannot be used") from None
     if any(inbox.address in senders for _, senders in peers.values()):
         raise _Stop("invalid_address", "a pinned sender is this home's own address")
+    pending = []  # stored mail that was never announced
     for sender in sorted({sender for _, senders in peers.values() for sender in senders}):
-        _prepare_told(home, sender)
+        pending += [(sender, message_id) for message_id in _prepare_told(home, sender)]
     judged, ignored = {}, set()
     deadline = None if hours is None else time.monotonic() + hours * 3600
-    born_to = os.getppid()
 
     def report(mail, status):
-        try:
-            out.write(json.dumps({"mail": mail, "ignored": len(ignored), "next": NEXT}, separators=(",", ":")) + "\n")
-            out.flush()
-        except (AttributeError, OSError, ValueError):  # no stream, a closed one, or nobody reading
-            raise _Stop("io", "the notice could not be written") from None
+        if not _say(out, json.dumps({"mail": mail, "ignored": len(ignored), "next": NEXT}, separators=(",", ":"))):
+            raise _Stop("io", "the notice could not be written")
         # Only now is the mail announced. If recording fails, it is announced again.
         for item in mail:
             try:
@@ -367,6 +414,7 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
     while True:
         mail = []
         try:
+            _unannounced(inbox, home, pending, mail)
             _scan(inbox, home, peers, judged, ignored, mail)
         except BaseException:
             # Announce what was accepted before the fault now, not on the next
@@ -379,9 +427,31 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
             return report([], 1)
         # An exited process that nobody has reaped still has its ID. If it was
         # this command's parent, a new parent shows that it is gone.
-        if parent is not None and (not _alive(parent) or (parent == born_to and os.getppid() != born_to)):
+        if parent is not None and (not _alive(parent) or (parent == _BORN_TO and os.getppid() != _BORN_TO)):
             return 1  # nobody is left to tell
         time.sleep(every)
+
+
+def _say(stream, line):
+    """Write one line. False if there is no stream, it is closed, or nobody reads it."""
+    try:
+        stream.write(line + "\n")
+        stream.flush()
+    except (AttributeError, OSError, ValueError):
+        return False
+    return True
+
+
+def _settle(stream):
+    """Keep the interpreter's own flush at exit from replacing the status when nobody reads a stream."""
+    try:
+        stream.flush()
+    except (AttributeError, OSError, ValueError):
+        try:
+            descriptor = stream.fileno()
+            os.dup2(os.open(os.devnull, os.O_WRONLY), descriptor)
+        except (AttributeError, OSError, ValueError):
+            pass
 
 
 class _Parser(argparse.ArgumentParser):
@@ -404,28 +474,23 @@ def main(argv=None):
             raise _Stop("usage", "give --home or set MOTEPOST_HOME")
         if not 0.1 <= options.every <= 3600 or (options.hours is not None and not options.hours > 0):
             raise _Stop("usage", "--every takes 0.1 to 3600 seconds and --hours a positive number")
-        if options.parent is not None and not 2 <= options.parent < 2 ** 31:
+        # 0 and negative numbers name groups of processes. 1 is a real parent inside a container.
+        if options.parent is not None and not 1 <= options.parent < 2 ** 31:
             raise _Stop("usage", "--parent takes a process ID")
         return wait(options.home, options.peer, options.every, options.hours, options.once, options.parent)
     except _Stop as stop:
-        sys.stderr.write(json.dumps({"error": {"code": stop.code, "message": stop.message}}, separators=(",", ":")) + "\n")
+        # The status says it even where stderr cannot.
+        _say(sys.stderr, json.dumps({"error": {"code": stop.code, "message": stop.message}}, separators=(",", ":")))
         return 2
     except KeyboardInterrupt:
         return 1
     except Exception:  # Never let a traceback carry a file name or mail into the host's notice.
-        sys.stderr.write('{"error":{"code":"internal","message":"unexpected failure"}}\n')
+        _say(sys.stderr, '{"error":{"code":"internal","message":"unexpected failure"}}')
         return 2
 
 
 if __name__ == "__main__":
     status = main()
-    try:
-        sys.stdout.flush()
-    except (AttributeError, OSError, ValueError):
-        # Nobody reads the output. Point it elsewhere, so that the
-        # interpreter's own flush at exit cannot replace the status.
-        try:
-            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-        except (AttributeError, OSError, ValueError):
-            pass
+    _settle(sys.stdout)
+    _settle(sys.stderr)
     sys.exit(status)

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -132,14 +133,24 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case single:
 		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Write(result)
+		reply(w, http.StatusOK, result)
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		if post {
-			w.WriteHeader(http.StatusCreated)
+			reply(w, http.StatusCreated, result)
+		} else {
+			reply(w, http.StatusOK, result)
 		}
-		w.Write(result)
 	}
+}
+
+// reply states the length of the body. Left to itself, the server ends a
+// longer reply to an HTTP/1.0 request by closing the connection, and a
+// proxy that asked that way could not tell a cut reply from a whole one.
+func reply(w http.ResponseWriter, status int, body []byte) {
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(status)
+	w.Write(body)
 }
 
 // Never wait for a network read or write under a mailbox lock.

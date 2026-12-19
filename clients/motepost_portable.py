@@ -1439,12 +1439,16 @@ def _stale(path: str, clock: int) -> bool:
 
     Its message was created at most _FUTURE_SKEW after the file was written
     and lives at most MAX_TTL, and its record outlives it by _REPLAY_GRACE.
+    This trusts the file's modification time, which is when the inbox stored
+    the packet. A restore that sets file times back makes a record look
+    older than it is.
     """
     try:
         status = os.lstat(path)
     except OSError:
         return False
-    return stat.S_ISREG(status.st_mode) and clock - status.st_mtime >= MAX_TTL + _FUTURE_SKEW + _REPLAY_GRACE
+    age = clock * 10 ** 9 - status.st_mtime_ns  # whole nanoseconds: a float would round the boundary
+    return stat.S_ISREG(status.st_mode) and age >= (MAX_TTL + _FUTURE_SKEW + _REPLAY_GRACE) * 10 ** 9
 
 
 def _read_limited(path: str, limit: int) -> bytes:
@@ -1780,7 +1784,8 @@ def _bounded(base: Any, deadline: float) -> Any:
                     self._create_connection = connect
 
                 # http.client assigns the socket here: the plain one after
-                # connecting, then the TLS one after the handshake.
+                # connecting, then the TLS one after the handshake. What
+                # follows each, a handshake or the request, gets what is left.
                 @property
                 def sock(self) -> Any:
                     return self.__dict__.get("_held")
@@ -1791,10 +1796,12 @@ def _bounded(base: Any, deadline: float) -> Any:
                     if value is not None:
                         value.settimeout(left())
 
-                def send(self, data: Any) -> None:
-                    if self.sock is not None:
-                        self.sock.settimeout(left())
-                    super().send(data)
+                def _tunnel(self) -> None:
+                    super()._tunnel()
+                    # A proxy may take most of the time to answer. The
+                    # handshake that follows gets what is left, not the
+                    # time set before the proxy's reply was read.
+                    self.sock.settimeout(left())
 
             return super().do_open(Connection, req, **http_conn_args)
 
