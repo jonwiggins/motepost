@@ -1896,6 +1896,19 @@ class InboxLocal(TempCase):
         self.assertEqual(outcome(self.bob.prune, self.alice.address, now=sent + 6000 + 120)[0], "invalid_packet")
         self.assertEqual(sorted(name for name in os.listdir(peer) if mp.valid_id(name)), ["e" * 32])
         self.assertEqual(outcome(self.bob.open, self.alice.address, long, now=sent + 6000)[0], "expired")
+        # A file that does not verify cannot say when it expires. Its age can:
+        # the longest lifetime, the allowed clock difference and the two minutes.
+        os.utime(peer / ("e" * 32), (sent, sent))
+        bound = mp.MAX_TTL + 120 + 120
+        self.assertEqual(outcome(self.bob.prune, self.alice.address, now=sent + bound - 1)[0], "invalid_packet")
+        self.assertEqual(self.bob.prune(self.alice.address, now=sent + bound), 1)
+        self.assertEqual([name for name in os.listdir(peer) if mp.valid_id(name)], [])
+        # Age alone never removes mail that verifies and is still alive.
+        late = self.bob.open(self.alice.address, self.alice.seal(self.bob.address, {"text": "late"}, ttl=mp.MAX_TTL, now=sent),
+                             now=sent)
+        os.utime(peer / late["id"], (sent - 10 * bound, sent - 10 * bound))
+        self.assertEqual(self.bob.prune(self.alice.address, now=sent + mp.MAX_TTL - 1), 0)
+        self.assertEqual(self.bob.read(self.alice.address, late["id"], now=sent + mp.MAX_TTL - 1), late)
 
     def test_concurrent_opens_have_one_winner(self):
         packet = self.alice.seal(self.bob.address, {"text": "race"})

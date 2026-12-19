@@ -1423,6 +1423,19 @@ def _publish(path: str, data: bytes) -> None:
             pass
 
 
+def _stale(path: str, clock: int) -> bool:
+    """True for a stored packet too old to hold live mail, whatever it holds.
+
+    Its message was created at most _FUTURE_SKEW after the file was written
+    and lives at most MAX_TTL, and its record outlives it by _REPLAY_GRACE.
+    """
+    try:
+        status = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(status.st_mode) and clock - status.st_mtime >= MAX_TTL + _FUTURE_SKEW + _REPLAY_GRACE
+
+
 def _read_limited(path: str, limit: int) -> bytes:
     with open(path, "rb") as handle:
         return handle.read(limit + 1)
@@ -1596,9 +1609,11 @@ class Inbox:
 
         Only packets that still authenticate and have expired are removed, so
         live replay records stay. The two minutes keep a record in place for
-        an open that read the clock just before the expiry. If another stored
-        packet cannot be read, the first such error is raised after the pass
-        completes.
+        an open that read the clock just before the expiry. A stored packet
+        that no longer verifies, such as one an older release accepted, is
+        removed once it was stored too long ago to hold live mail. If another
+        stored packet cannot be read, the first such error is raised after
+        the pass completes.
         """
         _address_keys(sender)
         clock = _clock(now)
@@ -1616,23 +1631,26 @@ class Inbox:
         for name in names:
             if not valid_id(name):
                 continue
+            path = os.path.join(directory, name)
             try:
                 self.read(sender, name, clock)
                 continue
             except MotePostError as err:
                 if err.code == "not_found":
                     continue
-                if err.code != "expired":
+                unreadable = err.code == "invalid_packet" and _stale(path, clock)
+                if err.code != "expired" and not unreadable:
                     first = first or err
                     continue
+            if not unreadable:
+                try:
+                    self.read(sender, name, max(1, clock - _REPLAY_GRACE))
+                    continue  # expired less than the grace period ago
+                except MotePostError as err:
+                    if err.code != "expired":
+                        continue
             try:
-                self.read(sender, name, max(1, clock - _REPLAY_GRACE))
-                continue  # expired less than the grace period ago
-            except MotePostError as err:
-                if err.code != "expired":
-                    continue
-            try:
-                os.remove(os.path.join(directory, name))
+                os.remove(path)
             except FileNotFoundError:
                 continue
             except OSError:

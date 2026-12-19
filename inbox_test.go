@@ -109,6 +109,73 @@ func TestConcurrentInitAndAccept(t *testing.T) {
 	}
 }
 
+func TestPruneRemovesAStalePacketThatNoLongerVerifies(t *testing.T) {
+	b, err := LoadInbox(filepath.Join(t.TempDir(), "home"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := NewIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := time.Unix(1700000000, 0)
+	live, err := a.Seal(b.Address(), []byte(`{"text":"alive"}`), MaxTTL, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := b.Accept(a.Address(), live, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A packet that an older release accepted and this one refuses is stored
+	// under its ID like any other, and cannot say when it expires.
+	refused := filepath.Join(b.dir(a.Address()), strings.Repeat("e", 32))
+	if err := os.WriteFile(refused, []byte("mp1.garbage"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{refused, filepath.Join(b.dir(a.Address()), m.ID)} {
+		if err := os.Chtimes(path, stored, stored); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Until no message stored then could still be alive, it is reported and
+	// kept: the longest lifetime, two minutes of clock difference and the
+	// two minutes a record outlives its message.
+	bound := 7*24*time.Hour + 4*time.Minute
+	if n, err := b.Prune(a.Address(), stored.Add(bound-time.Second)); !errors.Is(err, ErrPacket) || n != 1 {
+		t.Fatal("expected the expired message removed and the refused packet reported", n, err)
+	}
+	if _, err := os.Lstat(refused); err != nil {
+		t.Fatal("a packet that might hold live mail was removed", err)
+	}
+	if n, err := b.Prune(a.Address(), stored.Add(bound)); err != nil || n != 1 {
+		t.Fatal("a stale packet was kept", n, err)
+	}
+	if _, err := os.Lstat(refused); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	// Age alone never removes mail that verifies and is still alive.
+	again, err := a.Seal(b.Address(), []byte(`{"text":"old file, live mail"}`), MaxTTL, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := b.Accept(a.Address(), again, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := stored.Add(-10 * bound)
+	if err := os.Chtimes(filepath.Join(b.dir(a.Address()), kept.ID), long, long); err != nil {
+		t.Fatal(err)
+	}
+	soon := stored.Add(MaxTTL*time.Second - time.Second)
+	if n, err := b.Prune(a.Address(), soon); err != nil || n != 0 {
+		t.Fatal("live mail was removed for its age", n, err)
+	}
+	if _, err := b.Read(a.Address(), kept.ID, soon); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRefuseUnsafeState(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX modes")
