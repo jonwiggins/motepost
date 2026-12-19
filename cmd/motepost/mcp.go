@@ -303,6 +303,27 @@ func (s *mcpSession) handle(line []byte) object {
 	return object{"jsonrpc": "2.0", "id": id, "result": result}
 }
 
+// arguments checks a call against the schema the tool advertises. It returns
+// the members and, for a packet or ID argument, that string.
+func (t mcpTool) arguments(raw jsontext.Value) (map[string]jsontext.Value, string, error) {
+	var args map[string]jsontext.Value
+	if (raw != nil && json.Unmarshal(raw, &args) != nil) ||
+		(t.arg == "" && len(args) != 0) ||
+		(t.arg != "" && (len(args) != 1 || args[t.arg] == nil)) {
+		return nil, "", fail("arguments", "expected exactly the advertised tool arguments")
+	}
+	var arg string
+	if t.arg == "packet" || t.arg == "id" {
+		if args[t.arg].Kind() != '"' || json.Unmarshal(args[t.arg], &arg) != nil {
+			return nil, "", fail("arguments", "expected a string")
+		}
+		if t.arg == "id" && !(t.Name == "read" && mp.ValidID(arg) || t.Name != "read" && relay.ValidID(arg)) {
+			return nil, "", fail("arguments", "read requires a message ID, receive and ack require an r_ relay ID")
+		}
+	}
+	return args, arg, nil
+}
+
 func (s *mcpSession) call(t mcpTool, raw jsontext.Value) (any, error) {
 	now := time.Now()
 	if !now.Before(s.reset) {
@@ -313,20 +334,9 @@ func (s *mcpSession) call(t mcpTool, raw jsontext.Value) (any, error) {
 		return nil, fail("rate_limit", "wait one second before retrying")
 	}
 	s.remaining--
-	var args map[string]jsontext.Value
-	if (raw != nil && json.Unmarshal(raw, &args) != nil) ||
-		(t.arg == "" && len(args) != 0) ||
-		(t.arg != "" && (len(args) != 1 || args[t.arg] == nil)) {
-		return nil, fail("arguments", "expected exactly the advertised tool arguments")
-	}
-	var arg string
-	if t.arg == "packet" || t.arg == "id" {
-		if args[t.arg].Kind() != '"' || json.Unmarshal(args[t.arg], &arg) != nil {
-			return nil, fail("arguments", "expected a string")
-		}
-		if t.arg == "id" && !(t.Name == "read" && mp.ValidID(arg) || t.Name != "read" && relay.ValidID(arg)) {
-			return nil, fail("arguments", "read requires a message ID, receive and ack require an r_ relay ID")
-		}
+	args, arg, err := t.arguments(raw)
+	if err != nil {
+		return nil, err
 	}
 	switch t.Name {
 	case "offer":

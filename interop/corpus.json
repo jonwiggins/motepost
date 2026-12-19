@@ -320,6 +320,11 @@
    "valid": true
   },
   {
+   "note": "exponents of five digits",
+   "body": "{\"data\":[1e-99999,0E+99999,-0e-99999,1e-0000099999]}",
+   "valid": true
+  },
+  {
    "note": "surrounding JSON whitespace",
    "body": " \t\r\n{ \"text\" : \"padded\" } \n",
    "valid": true
@@ -729,6 +734,11 @@
    "valid": false
   },
   {
+   "note": "exponent of 100000 behind leading zeros",
+   "body": "{\"data\":0e+000100000}",
+   "valid": false
+  },
+  {
    "note": "leading zero",
    "body": "{\"data\":01}",
    "valid": false
@@ -1029,72 +1039,172 @@
    "valid": false
   },
   {
-   "note": "exponent of 99999 offset by leading zeros",
+   "note": "number of 800 characters: 1, 794 zeros, e-794",
+   "gen": {
+    "prefix": "{\"data\":1",
+    "fill": "0",
+    "count": 794,
+    "suffix": "e-794}"
+   },
+   "valid": true
+  },
+  {
+   "note": "number of 801 characters: 1, 795 zeros, e-795",
+   "gen": {
+    "prefix": "{\"data\":1",
+    "fill": "0",
+    "count": 795,
+    "suffix": "e-795}"
+   },
+   "valid": false
+  },
+  {
+   "note": "number of 800 characters: 0., 793 zeros, 1e794",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 793,
+    "suffix": "1e794}"
+   },
+   "valid": true
+  },
+  {
+   "note": "number of 801 characters: 0., 794 zeros, 1e795",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 794,
+    "suffix": "1e795}"
+   },
+   "valid": false
+  },
+  {
+   "note": "number of 800 characters that rounds to zero",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 797,
+    "suffix": "1}"
+   },
+   "valid": true
+  },
+  {
+   "note": "number of 801 characters that rounds to zero",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 798,
+    "suffix": "1}"
+   },
+   "valid": false
+  },
+  {
+   "note": "negative number of 800 characters",
+   "gen": {
+    "prefix": "{\"data\":-0.",
+    "fill": "0",
+    "count": 796,
+    "suffix": "1}"
+   },
+   "valid": true
+  },
+  {
+   "note": "negative number of 801 characters",
+   "gen": {
+    "prefix": "{\"data\":-0.",
+    "fill": "0",
+    "count": 797,
+    "suffix": "1}"
+   },
+   "valid": false
+  },
+  {
+   "note": "integer of 800 digits",
+   "gen": {
+    "prefix": "{\"data\":1",
+    "fill": "0",
+    "count": 799,
+    "suffix": "}"
+   },
+   "valid": false
+  },
+  {
+   "note": "800 characters just above the midpoint over the safe range",
+   "gen": {
+    "prefix": "{\"data\":9007199254740991.5",
+    "fill": "0",
+    "count": 781,
+    "suffix": "1}"
+   },
+   "valid": false
+  },
+  {
+   "note": "800 characters just below the midpoint over the safe range",
+   "gen": {
+    "prefix": "{\"data\":9007199254740991.4",
+    "fill": "9",
+    "count": 782,
+    "suffix": "}"
+   },
+   "valid": true
+  },
+  {
+   "note": "800 characters just above the midpoint under the largest safe integer",
+   "gen": {
+    "prefix": "{\"data\":9007199254740990.5",
+    "fill": "0",
+    "count": 781,
+    "suffix": "1}"
+   },
+   "valid": true
+  },
+  {
+   "note": "largest safe integer behind 777 leading zeros",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 777,
+    "suffix": "9007199254740991e793}"
+   },
+   "valid": true
+  },
+  {
+   "note": "one above the largest safe integer behind 777 leading zeros",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 777,
+    "suffix": "9007199254740992e793}"
+   },
+   "valid": false
+  },
+  {
+   "note": "1035 digits before the point brought back by e-1019",
+   "gen": {
+    "prefix": "{\"data\":90071992547409930000000000000000001",
+    "fill": "0",
+    "count": 1000,
+    "suffix": "e-1019}"
+   },
+   "valid": false
+  },
+  {
+   "note": "exponent of 99999 offset by 99998 leading zeros",
    "gen": {
     "prefix": "{\"data\":0.",
     "fill": "0",
     "count": 99998,
     "suffix": "1e99999}"
    },
-   "valid": true
+   "valid": false
   },
   {
-   "note": "exponent of -99999 offset by trailing zeros",
+   "note": "exponent of -99999 offset by 99999 trailing zeros",
    "gen": {
     "prefix": "{\"data\":1",
     "fill": "0",
     "count": 99999,
     "suffix": "e-99999}"
-   },
-   "valid": true
-  },
-  {
-   "note": "exponent of 100000 offset by leading zeros",
-   "gen": {
-    "prefix": "{\"data\":0.",
-    "fill": "0",
-    "count": 99999,
-    "suffix": "1e100000}"
-   },
-   "valid": false
-  },
-  {
-   "note": "exponent of -100000 offset by trailing zeros",
-   "gen": {
-    "prefix": "{\"data\":1",
-    "fill": "0",
-    "count": 100000,
-    "suffix": "e-100000}"
-   },
-   "valid": false
-  },
-  {
-   "note": "value above the safe range behind leading zeros",
-   "gen": {
-    "prefix": "{\"data\":0.",
-    "fill": "0",
-    "count": 50000,
-    "suffix": "1e50020}"
-   },
-   "valid": false
-  },
-  {
-   "note": "largest safe integer behind leading zeros",
-   "gen": {
-    "prefix": "{\"data\":0.",
-    "fill": "0",
-    "count": 50000,
-    "suffix": "9007199254740991e50016}"
-   },
-   "valid": true
-  },
-  {
-   "note": "one above the largest safe integer behind leading zeros",
-   "gen": {
-    "prefix": "{\"data\":0.",
-    "fill": "0",
-    "count": 50000,
-    "suffix": "9007199254740992e50016}"
    },
    "valid": false
   },

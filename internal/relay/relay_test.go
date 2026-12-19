@@ -276,6 +276,29 @@ func TestUntrustedServer(t *testing.T) {
 		}
 		refuse.Close()
 	}
+
+	// A reply that stops part way is an outage to retry: the relay answered
+	// and then the transport failed. One that is too long is the relay's fault.
+	release := make(chan struct{})
+	partial := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", fmt.Sprint(len(sample)))
+		io.WriteString(w, sample[:len(sample)-7])
+		if r.URL.Path == route { // list stalls, fetch is cut
+			w.(http.Flusher).Flush()
+			<-release
+		}
+	}))
+	defer partial.Close()
+	defer close(release) // runs first: Close waits for the stalled handler
+	cut := clientFor(t, partial.URL, dir, "read")
+	if _, err := cut.Fetch(id); err != ErrUnavailable {
+		t.Fatalf("cut reply: %v", err)
+	}
+	cut.http.Timeout = 300 * time.Millisecond
+	started := time.Now()
+	if _, err := cut.List(); err != ErrUnavailable || time.Since(started) > 5*time.Second {
+		t.Fatalf("stalled reply: %v after %v", err, time.Since(started))
+	}
 }
 
 func TestTLSAndDistinctIDs(t *testing.T) {

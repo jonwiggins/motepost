@@ -329,5 +329,53 @@ func FuzzBody(f *testing.F) {
 		if _, err = b.Verify(a.Address(), p, instant); err != nil {
 			t.Fatal(err)
 		}
+		// The typed form loses nothing: what it writes reads back to the same bytes.
+		if first, err := body.Encode(); err == nil {
+			again, err := ParseBody(first)
+			if err != nil {
+				t.Fatalf("Encode wrote a body that ParseBody refuses: %s", first)
+			}
+			if second, err := again.Encode(); err != nil || !bytes.Equal(first, second) {
+				t.Fatalf("typed round trip changed the body:\n%s\n%s", first, second)
+			}
+		}
 	})
+}
+
+// "Carry and ignore unknown members" holds for the typed form too.
+func TestAcceptCarriesUnknownMembers(t *testing.T) {
+	const raw = `{"text":"x","accept":{"future":{"a":[1, 2]},"types":["text/*"],"\u006dore":true,"langs":[]}}`
+	body, err := ParseBody([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(body.Accept.Other); got != `{"future":{"a":[1, 2]},"\u006dore":true}` {
+		t.Fatalf("unknown members %s", got)
+	}
+	if len(body.Accept.Types) != 1 || body.Accept.Langs == nil || len(body.Accept.Langs) != 0 || body.Accept.Spaces != nil {
+		t.Fatalf("known members %+v", body.Accept)
+	}
+	out, err := body.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"text":"x","accept":{"types":["text/*"],"langs":[],"future":{"a":[1,2]},"more":true}}`; string(out) != want {
+		t.Fatalf("typed round trip:\n got %s\nwant %s", out, want)
+	}
+	for _, plain := range []string{`{"text":"x","accept":{}}`, `{"text":"x","accept":{"types":["*/*"]}}`} {
+		body, err := ParseBody([]byte(plain))
+		if err != nil || body.Accept.Other != nil {
+			t.Fatalf("%s: %v %s", plain, err, body.Accept.Other)
+		}
+		if out, err := body.Encode(); err != nil || string(out) != plain {
+			t.Fatalf("%s became %s (%v)", plain, out, err)
+		}
+	}
+	// A caller that fills Other by hand cannot produce a body the wire refuses.
+	for _, other := range []string{`{"types":[]}`, `[1]`, `{"a":1,"a":2}`, `{"a":1e400}`, `null`, `"x"`} {
+		b := &Body{Text: "x", Accept: &Accept{Types: []string{"text/*"}, Other: jsontext.Value(other)}}
+		if out, err := b.Encode(); err != ErrBody {
+			t.Errorf("encoded unknown members %s as %s", other, out)
+		}
+	}
 }
