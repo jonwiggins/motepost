@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/hpke"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -141,6 +142,105 @@ func TestRejection(t *testing.T) {
 	}
 }
 
+// Anyone can sign for a low-order signing key, and anyone can read what is
+// sealed to a low-order encryption key. Neither may pass as an address.
+// An address check answers two questions by comparing bytes: is each key
+// canonically encoded, and does it have low order? Whether a signing key is
+// a curve point at all is a third question, left to signature verification.
+func TestWeakKeys(t *testing.T) {
+	a, b := identity(t), identity(t)
+	honest, _ := decode(a.Address()[4:])
+	address := func(sign, box []byte) string {
+		return "mp1_" + b64.EncodeToString(append(bytes.Clone(sign), box...))
+	}
+	// claimed is mail to b that names from as its sender and carries
+	// signature in place of a real one. It also returns the signed bytes.
+	claimed := func(from string, signature []byte) (string, []byte) {
+		m := Message{1, strings.Repeat("f", 32), from, b.Address(), instant.Unix(), instant.Unix() + 300, []byte(`{"text":"forged"}`), ""}
+		raw, _ := json.Marshal(m)
+		ct, err := hpke.Seal(b.box.PublicKey(), hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(boxInfo), append(bytes.Clone(signature), raw...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "mp1." + b64.EncodeToString(ct), append([]byte(signDomain), raw...)
+	}
+
+	// Low order. With the neutral point as the key, this one signature fits every message.
+	neutral := append([]byte{1}, make([]byte, 31)...)
+	forged := append(bytes.Clone(neutral), make([]byte, 32)...)
+	from := address(neutral, honest[32:])
+	packet, signed := claimed(from, forged)
+	if !ed25519.Verify(neutral, signed, forged) {
+		t.Fatal("the forgery this test guards against no longer verifies")
+	}
+	if m, err := b.Verify(from, packet, instant); m != nil || !errors.Is(err, ErrAddress) {
+		t.Error("opened mail forged for a low-order signing key:", err)
+	}
+
+	// Not a curve point. y = 2 is canonical and not of low order, so it is an
+	// address. No signature verifies against it, so no mail opens from it.
+	offCurve := append([]byte{2}, make([]byte, 31)...)
+	for _, top := range []byte{0, 0x80} {
+		offCurve[31] = top
+		from := address(offCurve, honest[32:])
+		if !ValidAddress(from) {
+			t.Error("an address check decided whether a key is a curve point")
+		}
+		for _, signature := range [][]byte{forged, make([]byte, 64), bytes.Repeat([]byte{0xff}, 64)} {
+			packet, signed := claimed(from, signature)
+			if ed25519.Verify(offCurve, signed, signature) {
+				t.Fatal("a signature verified against a key that is no curve point")
+			}
+			if m, err := b.Verify(from, packet, instant); m != nil || !errors.Is(err, ErrPacket) {
+				t.Error("mail from a key that is no curve point:", err)
+			}
+		}
+	}
+
+	for i := 0; i < len(lowOrderY); i += 64 {
+		for _, top := range []byte{0, 0x80} {
+			key, _ := hex.DecodeString(lowOrderY[i : i+64])
+			key[31] |= top
+			if ValidAddress(address(key, honest[32:])) {
+				t.Errorf("low-order signing key %x is an address", key)
+			}
+		}
+		key, _ := hex.DecodeString(lowOrderU[i : i+64])
+		if _, err := a.Seal(address(honest[:32], key), []byte(`{"text":"x"}`), 60, instant); !errors.Is(err, ErrAddress) {
+			t.Errorf("sealed to low-order encryption key %x: %v", key, err)
+		}
+	}
+	// Canonical encoding. A coordinate at or above the field prime is another
+	// spelling of a smaller one, and the library would accept it.
+	prime, _ := hex.DecodeString(fieldPrime)
+	top := bytes.Clone(honest[32:])
+	top[31] |= 0x80
+	for _, weak := range []string{address(prime, honest[32:]), address(honest[:32], prime), address(honest[:32], top)} {
+		if ValidAddress(weak) {
+			t.Error("unreduced coordinate is an address:", weak)
+		}
+	}
+	// y = p + 3 spells the curve point y = 3, and the library takes it for one.
+	// Only the canonical check stands between that spelling and a second
+	// address for the same key.
+	respelled, _ := hex.DecodeString("f0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")
+	if ValidAddress(address(respelled, honest[32:])) {
+		t.Error("a second spelling of a signing key is an address")
+	}
+
+	// The top bit of a signing key is the sign of x. Its mirror image is another honest key.
+	mirror := bytes.Clone(honest[:32])
+	mirror[31] ^= 0x80
+	if !ValidAddress(address(mirror, honest[32:])) {
+		t.Error("refused an honest signing key")
+	}
+	for range 2000 {
+		if !ValidAddress(identity(t).Address()) {
+			t.Fatal("refused a generated address")
+		}
+	}
+}
+
 // A legitimate signer can still emit malformed messages. Exercise the
 // authenticated parser independently from Seal, including recipient binding.
 func TestSignedInvalid(t *testing.T) {
@@ -167,10 +267,27 @@ func TestSignedInvalid(t *testing.T) {
 func FuzzBody(f *testing.F) {
 	f.Add([]byte(`{"text":"hello"}`))
 	f.Add([]byte(`{"data":[null,1]}`))
+	for _, c := range bodyCases() {
+		if c.Gen == nil {
+			f.Add(c.bytes())
+		}
+	}
 	a, b := identity(f), identity(f)
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		if !validBody(raw) {
+		body, err := ParseBody(raw)
+		if err != nil {
 			return
+		}
+		// A consumer may allocate from any tensor layout that was accepted.
+		for _, part := range body.Parts {
+			if (part.Text == "") == (part.Bytes == nil) {
+				t.Fatal("part with both or neither content")
+			}
+			if part.Type == TensorType {
+				if layout, err := part.Tensor(); err != nil || len(layout.Data) > MaxBody {
+					t.Fatal("accepted tensor has no layout")
+				}
+			}
 		}
 		p, err := a.Seal(b.Address(), raw, 10, instant)
 		if err != nil {

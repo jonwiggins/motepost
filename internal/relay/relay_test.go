@@ -267,6 +267,15 @@ func TestUntrustedServer(t *testing.T) {
 	if err := read.Ack(id); !errors.Is(err, ErrUnavailable) || strings.Contains(err.Error(), read.token) {
 		t.Fatal("leaked remote error")
 	}
+
+	// A refusal that no retry can change must not read as a temporary outage.
+	for _, status := range []int{http.StatusBadRequest, http.StatusRequestEntityTooLarge} {
+		refuse := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
+		if _, err := clientFor(t, refuse.URL, dir, "write").Post(sample); err != ErrInvalidPacket {
+			t.Fatalf("status %d: %v", status, err)
+		}
+		refuse.Close()
+	}
 }
 
 func TestTLSAndDistinctIDs(t *testing.T) {

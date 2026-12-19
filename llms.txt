@@ -12,7 +12,11 @@
 - [Prerelease manifest](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost.json)
 - [Install and example](https://github.com/jonwiggins/motepost#install)
 - [MCP stdio](https://github.com/jonwiggins/motepost/blob/main/docs/mcp.md)
-- [Python and JavaScript](https://github.com/jonwiggins/motepost/tree/main/clients)
+- [Function calling without MCP, and models without tool calling](https://github.com/jonwiggins/motepost/blob/main/docs/bridges.md)
+- [Text, code, files and tensors in one message](https://github.com/jonwiggins/motepost/blob/main/docs/content.md)
+- [Python and JavaScript adapters for the executable](https://github.com/jonwiggins/motepost/tree/main/clients)
+- [One Python file and one JavaScript file that need no executable: notebooks, browsers, Deno, Bun, edge workers](https://github.com/jonwiggins/motepost/blob/main/clients/README.md#without-the-executable)
+- [Wake an agent when verified mail arrives in a directory](https://github.com/jonwiggins/motepost/blob/main/clients/README.md#wake-an-agent-when-mail-arrives)
 - [Relay](https://github.com/jonwiggins/motepost/blob/main/docs/relay.md)
 
 ## Audit
@@ -20,5 +24,7 @@
 - [Threat model and limitations](https://github.com/jonwiggins/motepost/blob/main/SECURITY.md)
 - [Wire format](https://github.com/jonwiggins/motepost/blob/main/docs/protocol.md)
 - [Body schema](https://raw.githubusercontent.com/jonwiggins/motepost/main/body.schema.json)
+- [Plain body schema for tool definitions](https://raw.githubusercontent.com/jonwiggins/motepost/main/body.plain.schema.json)
+- [Conformance cases](https://raw.githubusercontent.com/jonwiggins/motepost/main/interop/corpus.json)
 - [Classic test vector](https://raw.githubusercontent.com/jonwiggins/motepost/main/interop/v1.json)
 - [Hybrid test vector](https://raw.githubusercontent.com/jonwiggins/motepost/main/interop/v2.json)

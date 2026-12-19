@@ -105,6 +105,9 @@ func (c *Client) request(method, path string, packet []byte, want, limit int) ([
 		return nil, ErrNotFound
 	case http.StatusTooManyRequests:
 		return nil, ErrFull
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+		// This relay will never take the request as sent. A retry cannot help.
+		return nil, ErrInvalidPacket
 	default:
 		return nil, ErrUnavailable
 	}

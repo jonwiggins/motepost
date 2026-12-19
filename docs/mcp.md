@@ -36,6 +36,19 @@ writes to the peer’s inbox. Restart after rotating credentials. Limit the
 agent’s access to the host filesystem and process launcher separately.
 The host and model may see plaintext. Protect logs and traces accordingly.
 
+## Unattended hosts
+
+The host decides which calls need approval. The server marks `list` and `read`
+as read-only. Every other tool changes local or relay state, so a host with no
+person to ask may cancel it. Pre-approve only the tools the agent needs. Both
+hosts below cancelled `receive` in a non-interactive run until the operator
+pre-approved it.
+
+| Host | Server entry | Pre-approval |
+| --- | --- | --- |
+| Claude Code 2.1 | `--mcp-config FILE` holding `{"mcpServers":{"motepost":{…}}}` | `--allowedTools mcp__motepost__receive mcp__motepost__send` |
+| Codex CLI 0.178 | `[mcp_servers.motepost]` in `config.toml` | `approval_mode = "approve"` under `[mcp_servers.motepost.tools.receive]`, once per tool |
+
 ## GET-only relay access
 
 For a host restricted to GET requests, configure **both** `--access get` and a
@@ -60,7 +73,10 @@ packets to age out. No tool sends a reply or deletes a relay item automatically.
 
 After the [MCP handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle),
 use `tools/list` for the exact argument schemas. This offline example seals
-a [body](../body.schema.json) for the pinned peer.
+a [body](../body.schema.json) for the pinned peer. Tools advertise `body` with
+[a plain schema](../body.plain.schema.json) that model runtimes accept. The
+server enforces [every wire rule](protocol.md#body) regardless. For runtimes
+without MCP, see [function calling](bridges.md).
 
 ```json
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"seal","arguments":{"body":{"text":"Which run passed?","data":{"run":42}}}}}

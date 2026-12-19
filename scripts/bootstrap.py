@@ -18,6 +18,7 @@ def resources():
         "docs/design.md", "docs/discovery.md", "docs/mcp.md", "docs/relay.md",
         "docs/pq.md", "docs/protocol.md", "clients/README.md", "interop/README.md",
         "interop/v1.json", "interop/v2.json",
+        "body.plain.schema.json", "docs/content.md", "docs/bridges.md", "interop/corpus.json",
     ]
     files = {path: (ROOT / path).read_bytes() for path in paths}
     # Keep the same schema resolution under a project subpath and on disk.
