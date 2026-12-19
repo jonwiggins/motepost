@@ -1,7 +1,6 @@
 package relay
 
 import (
-	"io"
 	"net/http"
 
 	mp "github.com/jonwiggins/motepost"
@@ -30,6 +29,6 @@ func serveDiscovery(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	w.Header().Set("Content-Type", typ)
-	_, _ = io.WriteString(w, body)
+	reply(w, http.StatusOK, []byte(body))
 	return true
 }

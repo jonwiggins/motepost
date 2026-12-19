@@ -2063,6 +2063,10 @@ class InboxLocal(TempCase):
         os.utime(peer / ("d" * 32), (sent - 10 * bound, sent - 10 * bound))
         self.assertEqual(outcome(self.bob.prune, self.alice.address, now=sent)[0], "permissions")
         self.assertEqual(sorted(name for name in os.listdir(peer) if mp.valid_id(name)), sorted(["d" * 32, late["id"]]))
+        if os.name != "nt" and os.geteuid():  # nor a file that cannot be read. The superuser reads anything.
+            os.chmod(peer / ("d" * 32), 0)
+            self.assertNotIn(outcome(self.bob.prune, self.alice.address, now=sent)[0], ("ok", "invalid_packet", "expired"))
+            self.assertIn("d" * 32, os.listdir(peer))
 
     def test_concurrent_opens_have_one_winner(self):
         packet = self.alice.seal(self.bob.address, {"text": "race"})
