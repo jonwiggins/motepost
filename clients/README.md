@@ -194,6 +194,12 @@ turn. `--once` checks a single time, `--hours N` gives up after N hours and
 `--parent PID` stops the wait when that process is gone. These three exit
 with status 1.
 
+A directory that is replaced, or opened to other accounts, while the command
+waits ends it with status 2. Mail is accepted first and announced second. If
+a fault follows an acceptance in the same pass, the command still announces
+that mail and exits 0, and the fault shows on the next run. Only a kill
+between the two steps leaves mail in the inbox that was never announced.
+
 ## One-time delivery with MotePostPQ
 
 Opt in by importing `MotePostPQ` in each language. This class creates a

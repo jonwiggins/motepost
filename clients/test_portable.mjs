@@ -503,10 +503,19 @@ await test("MemoryLedger holds a key until it expires", () => {
   // Expired keys are dropped as the ledger grows, live ones never.
   for (let i = 0; i < 200; i++) assert.equal(ledger.reserve(`short ${i}`, 50, 10), true);
   assert.equal(ledger.reserve("live", 1000, 10), true);
-  for (let i = 0; i < 500; i++) assert.equal(ledger.reserve(`later ${i}`, 1000, 60), true);
+  for (let i = 0; i < 500; i++) assert.equal(ledger.reserve(`later ${i}`, 1000, 200), true);
   assert.equal(ledger.size < 600, true, `expired keys were dropped, ${ledger.size} held`);
-  assert.equal(ledger.reserve("live", 1000, 60), false);
-  assert.equal(ledger.reserve("a", 100, 60), false);
+  assert.equal(ledger.reserve("live", 1000, 200), false);
+  assert.equal(ledger.reserve("a", 100, 200), false, "expired under two minutes ago, so still held");
+  // A key outlives its message by two minutes. One open reads the clock at
+  // 999 and verifies a message that expires at 1000. Another caller sweeps
+  // with a later clock first. The first open must still find its key held.
+  for (const [clock, held] of [[1000, true], [1119, true], [1120, false], [5000, false]]) {
+    const racing = new MemoryLedger();
+    assert.equal(racing.reserve("message", 1000, 990), true);
+    for (let i = 0; i < 600; i++) racing.reserve(`other ${i}`, 1e12, clock);
+    assert.equal(racing.reserve("message", 1000, 999), !held, `swept at ${clock}`);
+  }
   assert.throws(() => ledger.reserve(5, 100), TypeError);
   assert.throws(() => ledger.reserve("x"), TypeError);
   assert.equal(new MemoryLedger().reserve("now", 4102444800), true, "the clock defaults to the system time");
@@ -691,6 +700,23 @@ await test("relay: requests, replies and failures over a fake fetch", async () =
   const began = Date.now();
   await fails("unavailable", () => client(READ, stalled, { timeout: 30 }).list());
   assert.equal(Date.now() - began < 5000, true);
+
+  // A reply that stops part way is an outage to retry: the relay answered,
+  // then the transport failed. One that is too long is the relay's fault.
+  const partial = (end) => async (url, { signal }) => new Response(new ReadableStream({
+    start(stream) {
+      stream.enqueue(utf8(packet.slice(0, -7)));
+      if (end === "error") stream.error(new TypeError("terminated"));
+      else signal.addEventListener("abort", () => stream.error(signal.reason));
+    },
+  }), { status: 200 });
+  await fails("unavailable", () => client(READ, partial("error")).fetch(RELAY_ID));
+  const started = Date.now();
+  await fails("unavailable", () => client(READ, partial("stall"), { timeout: 30 }).fetch(RELAY_ID));
+  assert.equal(Date.now() - started < 5000, true);
+  const broken = async () => ({ status: 200, body: null, arrayBuffer: async () => { throw new TypeError("terminated"); } });
+  await fails("unavailable", () => client(READ, broken).fetch(RELAY_ID));
+  await fails("invalid_response", () => client(READ, reply(200, packet + "A".repeat(mp.MAX_PACKET))).fetch(RELAY_ID));
 
   // Replies are bounded and strict.
   const id2 = "r_" + "f".repeat(32);

@@ -31,7 +31,14 @@ sender cannot keep another waiting.
 
 Exit status: 0 new mail. 1 nothing new: --once found none, --hours ran out,
 or the process named by --parent is gone. 2 bad arguments, or a home or
-directory that cannot be used, with one JSON error line on stderr.
+directory that cannot be used, with one JSON error line on stderr. A
+directory that is replaced or opened to others while the command waits ends
+it with status 2.
+
+Mail is accepted first and announced second. If a fault follows an
+acceptance in the same pass, the command still announces that mail and
+exits 0, and the fault shows on the next run. Only a kill between the two
+steps leaves mail in the inbox that was never announced.
 
 Standard library only. Needs motepost_portable.py beside this file.
 """
@@ -52,6 +59,15 @@ _MAX_BATCH = 8  # messages in one notice. Later mail waits for the next run.
 _PACKET_FAULTS = ("invalid_packet", "expired", "too_large")
 
 
+# Not every platform has these flags, or a descriptor for a directory.
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
+_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
+_BINARY = getattr(os, "O_BINARY", 0)
+_BY_DESCRIPTOR = bool(_DIRECTORY and _NOFOLLOW and os.open in os.supports_dir_fd and os.listdir in os.supports_fd)
+_POSIX = os.name != "nt"
+
+
 class _Stop(Exception):
     """The wait cannot go on. Carries an error code and a fixed message."""
 
@@ -60,24 +76,62 @@ class _Stop(Exception):
         self.code, self.message = code, message
 
 
-def _private_dir(path):
-    """True for a real directory that group and others cannot reach."""
+def _is_private_dir(status):
+    """True for a directory that group and others cannot reach. Windows has no such bits to check."""
+    return stat.S_ISDIR(status.st_mode) and not (_POSIX and status.st_mode & 0o077)
+
+
+def _drop_identity(path):
+    """Return (device, inode) of a private directory that is not a symlink, or None."""
     try:
         status = os.lstat(path)
     except OSError:
-        return False
-    return stat.S_ISDIR(status.st_mode) and not status.st_mode & 0o077
+        return None
+    return (status.st_dev, status.st_ino) if _is_private_dir(status) else None
 
 
-def _packet(path):
-    """Return (key, packet) for one file.
+def _open_drop(drop, identity):
+    """Check that drop is still the private directory seen at startup.
+
+    Returns a descriptor for it where the platform has one, so that every
+    file is then opened inside that directory and nowhere else. Returns
+    None elsewhere, after the same check by path.
+    """
+    changed = _Stop("permissions", "a drop directory changed: it must stay the same private directory")
+    if not _BY_DESCRIPTOR:
+        if _drop_identity(drop) != identity:
+            raise changed
+        return None
+    try:
+        descriptor = os.open(drop, os.O_RDONLY | _DIRECTORY | _NOFOLLOW)
+    except OSError:
+        raise changed from None
+    try:
+        status = os.fstat(descriptor)
+    except OSError:
+        os.close(descriptor)
+        raise _Stop("io", "a drop directory cannot be read") from None
+    if not _is_private_dir(status) or (status.st_dev, status.st_ino) != identity:
+        os.close(descriptor)
+        raise changed
+    return descriptor
+
+
+def _packet(name, drop, descriptor):
+    """Return (key, packet) for one file of a drop directory.
 
     key identifies this version of the file and is None when the file cannot
     be examined now. packet is None when the file cannot hold a packet. A
     symlink is never followed and a pipe never blocks.
     """
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        if descriptor is None:
+            path = os.path.join(drop, name)
+            if not stat.S_ISREG(os.lstat(path).st_mode):
+                return None, None
+            descriptor = os.open(path, os.O_RDONLY | _NOFOLLOW | _NONBLOCK | _BINARY)
+        else:
+            descriptor = os.open(name, os.O_RDONLY | _NOFOLLOW | _NONBLOCK, dir_fd=descriptor)
     except OSError:
         return None, None
     try:
@@ -109,18 +163,23 @@ def _packet(path):
         return key, None
 
 
-def _unjudged(drop, judged):
+def _unjudged(drop, identity, judged):
     """Yield (name, key, packet) for each file in drop that has not been judged in this version."""
+    descriptor = _open_drop(drop, identity)
     try:
-        names = sorted(os.listdir(drop))
-    except OSError:
-        raise _Stop("io", "a drop directory cannot be read") from None
-    for name in names:
-        if name.startswith(".") or not name.endswith(".packet"):
-            continue
-        key, packet = _packet(os.path.join(drop, name))
-        if key is not None and judged.get((drop, name)) != key:
-            yield name, key, packet
+        try:
+            names = sorted(os.listdir(drop if descriptor is None else descriptor))
+        except OSError:
+            raise _Stop("io", "a drop directory cannot be read") from None
+        for name in names:
+            if name.startswith(".") or not name.endswith(".packet"):
+                continue
+            key, packet = _packet(name, drop, descriptor)
+            if key is not None and judged.get((drop, name)) != key:
+                yield name, key, packet
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
 
 
 def _accept(inbox, senders, packet):
@@ -139,34 +198,56 @@ def _accept(inbox, senders, packet):
     return verdict
 
 
-def _scan(inbox, peers, judged, ignored):
-    """Accept new mail, taking the directories in turn. Return up to _MAX_BATCH {"from", "id"} items."""
-    queues = [(drop, senders, _unjudged(drop, judged)) for drop, senders in peers.items()]
-    mail = []
-    while queues and len(mail) < _MAX_BATCH:
-        for entry in list(queues):
-            drop, senders, files = entry
-            item = next(files, None)
-            if item is None:
-                queues.remove(entry)
-                continue
-            name, key, packet = item
-            result = "bad" if packet is None else _accept(inbox, senders, packet)
-            if result == "later":
-                continue
-            judged[(drop, name)] = key
-            if result == "bad":
-                ignored.add((drop, name))
-                continue
-            ignored.discard((drop, name))
-            if result != "seen":
-                mail.append({"from": result[0], "id": result[1]})
-                if len(mail) == _MAX_BATCH:
-                    break
-    return mail
+def _scan(inbox, peers, judged, ignored, mail):
+    """Accept new mail, taking the directories in turn.
+
+    Appends up to _MAX_BATCH {"from", "id"} items to mail as each message is
+    accepted, so the caller still holds them if a later step fails.
+    """
+    opened = [(drop, senders, _unjudged(drop, identity, judged)) for drop, (identity, senders) in peers.items()]
+    queues = list(opened)
+    try:
+        while queues and len(mail) < _MAX_BATCH:
+            for entry in list(queues):
+                drop, senders, files = entry
+                item = next(files, None)
+                if item is None:
+                    queues.remove(entry)
+                    continue
+                name, key, packet = item
+                result = "bad" if packet is None else _accept(inbox, senders, packet)
+                if result == "later":
+                    continue
+                judged[(drop, name)] = key
+                if result == "bad":
+                    ignored.add((drop, name))
+                    continue
+                ignored.discard((drop, name))
+                if result != "seen":
+                    mail.append({"from": result[0], "id": result[1]})
+                    if len(mail) == _MAX_BATCH:
+                        break
+    finally:
+        for _, _, files in opened:
+            files.close()  # releases the directory descriptor of a listing left unfinished
 
 
 def _alive(pid):
+    """True while a process with this ID exists."""
+    if not _POSIX:
+        # On Windows, os.kill with any other signal number ends the process.
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            return ctypes.get_last_error() == 5  # access denied: it exists and is someone else's
+        try:
+            return kernel.WaitForSingleObject(handle, 0) == 0x102  # the wait timed out: still running
+        finally:
+            kernel.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -188,16 +269,17 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
             raise _Stop("invalid_address", "expected a pinned mp1_ address")
         if not os.path.isabs(drop):
             raise _Stop("usage", "use an absolute path for each drop directory")
-        if not _private_dir(drop):
+        identity = _drop_identity(drop)
+        if identity is None:
             raise _Stop("permissions", "each drop directory must be a private directory (0700), not a symlink")
-        senders = peers.setdefault(drop, [])
+        senders = peers.setdefault(drop, (identity, []))[1]
         if sender not in senders:
             senders.append(sender)
     try:
         inbox = mp.Inbox(home)
     except mp.MotePostError as err:
         raise _Stop(err.code, "the home cannot be used") from None
-    if any(inbox.address in senders for senders in peers.values()):
+    if any(inbox.address in senders for _, senders in peers.values()):
         raise _Stop("invalid_address", "a pinned sender is this home's own address")
     judged, ignored = {}, set()
     deadline = None if hours is None else time.monotonic() + hours * 3600
@@ -208,7 +290,15 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
         return status
 
     while True:
-        mail = _scan(inbox, peers, judged, ignored)
+        mail = []
+        try:
+            _scan(inbox, peers, judged, ignored, mail)
+        except BaseException:
+            # Mail accepted before the fault is in the inbox already. A later
+            # run would meet it as a replay and say nothing, so announce it
+            # now. The fault shows again on the next run.
+            if not mail:
+                raise
         if mail:
             return report(mail, 0)
         if once or (deadline is not None and time.monotonic() >= deadline):

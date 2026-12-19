@@ -40,7 +40,7 @@ Require at least one of `text` or `data`. Reject other top-level members. A memb
 
 Use one UTF-8 JSON value without a BOM. Reject duplicate member names at any depth after unescaping, invalid UTF-8 and unpaired surrogates. Member names are case sensitive. Use finite binary64 numbers with magnitude at most 9,007,199,254,740,991. Use strings for arbitrary precision or exact decimal quantities. See [I-JSON interoperability guidance](https://www.rfc-editor.org/rfc/rfc7493#section-2). Never sign reserialized data when verifying an incoming message.
 
-Match each grammar in this document against the whole string. A trailing line feed never matches. Whitespace in the `text` rule means U+0009 through U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 through U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. Judge a number by its nearest binary64 value, so `1e-400` is zero and `9007199254740991.4` is in range. Reject a number whose exponent has more than five digits after its sign and leading zeros, whatever its value. Parsers disagree about a number whose digits offset an exponent that large, such as a one followed by 100,000 zeros and `e-100000`.
+Match each grammar in this document against the whole string. A trailing line feed never matches. Whitespace in the `text` rule means U+0009 through U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 through U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. Judge a number by its nearest binary64 value, so `1e-400` is zero and `9007199254740991.4` is in range. Reject a number spelled with more than 800 characters, and a number whose exponent has more than five digits after its sign and leading zeros, whatever its value. Past either bound, parsers disagree about a number whose digits offset its exponent, such as a one followed by 100,000 zeros and `e-100000`.
 
 ## Parts
 
@@ -122,10 +122,10 @@ Use a fresh cryptographically random 16-byte message ID in 32 lowercase hex char
 1. Bound packet size, check the literal prefix, decode strictly, split the encapsulation and open with the identical suite, info and empty AAD. Reject cryptographic errors, including an all-zero X25519 result as [RFC 9180 requires](https://www.rfc-editor.org/rfc/rfc9180#section-7.1.4). Never infer the expected signer from the decrypted bytes.
 2. Split off 64 signature bytes. Verify the signature against the **pinned** sender signing key and exact domain-prefixed message bytes before parsing JSON. Reject a second half `S` that is not below the group order. Recompute the point `[S]B - [k]A` and compare its encoding with the first half byte for byte, which also rejects a first half that is not canonically encoded. Do not report unauthenticated metadata or plaintext.
 3. Validate the whole message and body. Require exact equality of `from` with the pinned sender address and `to` with the local address. Validate times. Reject all unknown versions.
-4. Atomically reserve `(to, from, id)` before delivering. Keep the reservation until expiry across restarts, re-encryption and redelivery through other transports. The CLI publishes the ciphertext into a private inbox by linking a synced temporary file without replacement. It uses one identity per home.
+4. Atomically reserve `(to, from, id)` before delivering. Keep the reservation until at least 120 seconds after the message expires, across restarts, re-encryption and redelivery through other transports. The CLI publishes the ciphertext into a private inbox by linking a synced temporary file without replacement. It uses one identity per home.
 5. Expose the verified message as JSON. `receive` adds unsigned transport metadata `relay_id` for local use. Never include it in the signed object. Commit application work with a deduplication key, then explicitly acknowledge the transport item. A new seal has a fresh ID even for identical data.
 
-Check the reservation last. A repeat of an expired message is `expired`, and a repeat of a live one is `replay`. A packet holds no line terminator, and step 1 rejects one. The CLI removes one trailing LF, CRLF or CR from a packet it reads on stdin before that step.
+Check the reservation last. A repeat of an expired message is `expired`, and a repeat of a live one is `replay`. An open reads its clock in step 3 and reaches the reservation later. A record removed at the moment of expiry would be missing for an open that read the clock one second earlier, and that open would deliver the message again. The 120 seconds cover that gap. A packet holds no line terminator, and step 1 rejects one. The CLI removes one trailing LF, CRLF or CR from a packet it reads on stdin before that step.
 
 ### Sharing a home with the CLI
 
@@ -135,6 +135,7 @@ Another implementation can keep its state where the CLI does. Then a packet open
 - An accepted packet is kept as its exact ASCII characters in `inbox-H/ID`. `H` is the lowercase hex SHA-256 of the sender's address string. `ID` is the signed message ID. The directory has mode 0700 and the file 0600.
 - To accept, write the packet to a new file named `.pending-` plus random characters in that directory and sync it. Hard-link it to `ID`, remove the temporary name and sync the directory. The link fails if `ID` exists. That failure is the replay.
 - To read back, verify the stored packet again with the pinned sender and check that its ID equals the file name.
+- To prune, remove a stored packet only when it verifies and expired at least 120 seconds ago.
 - Refuse a home, key, inbox directory or packet file that is a symlink, or that group or others can access. The CLI reports `permissions`.
 
 A file system without hard links cannot hold this layout. Keep replay records another way there, and do not share them with the CLI.

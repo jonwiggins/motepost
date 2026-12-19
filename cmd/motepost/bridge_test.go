@@ -132,6 +132,15 @@ func TestBridge(t *testing.T) {
 	if slices.Contains(methods(), "DELETE") {
 		t.Fatal("unverified delete reached the relay")
 	}
+	// A malformed ack is refused before anything is sent to the relay.
+	for _, bad := range []string{fmt.Sprintf(`{"id":%q,"extra":1}`, queued), `{"id":7}`, `{"id":"r_short"}`, `{}`} {
+		if _, f := invoke(t, reader, "ack", bad); f == nil || f.Code != "arguments" {
+			t.Fatal("malformed ack", bad, f)
+		}
+	}
+	if seen := methods(); len(seen) != 0 {
+		t.Fatal("a malformed ack reached the relay", seen)
+	}
 	received, f := invoke(t, reader, "receive", arg(queued))
 	if f != nil || field(t, received, "relay_id") != queued || !strings.Contains(received, "queued") {
 		t.Fatal(received, f)

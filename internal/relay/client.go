@@ -112,7 +112,11 @@ func (c *Client) request(method, path string, packet []byte, want, limit int) ([
 		return nil, ErrUnavailable
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit+1)))
-	if err != nil || len(body) > limit {
+	if err != nil {
+		// The reply stopped part way: a timeout or a dropped connection.
+		return nil, ErrUnavailable
+	}
+	if len(body) > limit {
 		return nil, ErrInvalidResponse
 	}
 	return body, nil

@@ -20,6 +20,7 @@ import argparse
 import base64
 import hashlib
 import http.server
+import io
 import json
 import os
 import secrets
@@ -34,6 +35,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -41,6 +43,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 import motepost_portable as mp  # noqa: E402
+import motepost_wait as waiter  # noqa: E402
 
 MODULE = HERE / "motepost_portable.py"
 BINARY = ROOT / "bin" / "motepost"
@@ -805,14 +808,21 @@ class StrictRules(unittest.TestCase):
         self.assertTrue(mp.valid_body(json.dumps({"text": every + "x" + every})))
 
     def test_numbers_follow_the_nearest_binary64_value(self):
-        # docs/protocol.md: "Judge a number by its nearest binary64 value" and
-        # refuse an exponent of 100000 or more, where parsers stop agreeing
-        # about digits that offset the exponent.
-        one = '{"data":1' + "0" * 99999 + "e-99999}"
+        # docs/protocol.md: "Judge a number by its nearest binary64 value",
+        # refuse a spelling of more than 800 characters and an exponent of
+        # 100000 or more. Past those, parsers stop agreeing about digits
+        # that offset the exponent.
+        self.assertEqual(mp.MAX_NUMBER, 800)
+        one = '{"data":1' + "0" * 794 + "e-794}"  # 800 characters
         self.assertTrue(mp.valid_body(one))
         self.assertEqual(mp._parse_body(one.encode())["data"], 1.0)
-        self.assertFalse(mp.valid_body('{"data":1' + "0" * 100000 + "e-100000}"))  # also 1
-        self.assertFalse(mp.valid_body('{"data":0.' + "0" * 50000 + "1e50020}"))  # 1e19
+        self.assertFalse(mp.valid_body('{"data":1' + "0" * 795 + "e-795}"))  # also 1, in 801 characters
+        self.assertFalse(mp.valid_body('{"data":0.' + "0" * 700 + "1e720}"))  # 1e19
+        self.assertFalse(mp.valid_body('{"data":1e-100000}'))  # zero, with a six-digit exponent
+        # The reference's own parser reads this as almost zero. Its value is above the safe range.
+        self.assertFalse(mp.valid_body('{"data":90071992547409930000000000000000001' + "0" * 1000 + "e-1019}"))
+        for spelling, valid in (("9007199254740991.5" + "0" * 781 + "1", False), ("9007199254740991.4" + "9" * 782, True)):
+            self.assertEqual((len(spelling), mp.valid_body('{"data":%s}' % spelling)), (800, valid))
 
     def test_input_types(self):
         self.assertTrue(mp.valid_body('{"text":"\u00e9"}'))
@@ -1250,7 +1260,8 @@ class WaitForMail(TempCase):
         self.assertEqual(self.report("--once", "--peer", self.from_alice, self.alice.address), (1, [], 0))
 
     def test_waits_until_mail_arrives(self):
-        waiting = subprocess.Popen(self.command("--every", "0.2", "--peer", self.from_alice, self.alice.address),
+        # --parent names this process. Checking on it must leave it running.
+        waiting = subprocess.Popen(self.command("--every", "0.2", "--parent", os.getpid(), "--peer", self.from_alice, self.alice.address),
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
             time.sleep(1.0)
@@ -1301,6 +1312,100 @@ class WaitForMail(TempCase):
         gone = subprocess.Popen([sys.executable, "-c", "pass"])
         gone.wait()
         self.assertEqual(self.run_wait("--every", "0.1", "--parent", gone.pid, *peer), (1, "", ""))
+
+    def test_mail_accepted_before_a_fault_is_still_announced(self):
+        # Accepting comes before announcing. A fault later in the same pass
+        # must not swallow the announcement: the next run would meet that
+        # mail as a replay and stay silent.
+        packet = self.seal(self.alice, "kept")
+        self.put(self.from_alice, "a.packet", packet)
+        self.put(self.from_carol, "c.packet", self.seal(self.carol, "behind the fault"))
+        pairs = [(str(self.from_alice), self.alice.address), (str(self.from_carol), self.carol.address)]
+        real = waiter._open_drop
+
+        def opened_to_others(drop, identity):
+            if drop == str(self.from_carol):
+                os.chmod(drop, 0o755)  # after the startup check, before this directory's turn
+            return real(drop, identity)
+
+        out = io.StringIO()
+        with mock.patch.object(waiter, "_open_drop", opened_to_others):
+            status = waiter.wait(str(self.home), pairs, once=True, out=out)
+        found = json.loads(out.getvalue())
+        self.assertEqual((status, [item["from"] for item in found["mail"]]), (0, [self.alice.address]))
+        self.assertEqual(outcome(self.bob.open, self.alice.address, packet)[0], "replay")
+        # The fault shows on the next run, and the mail is not announced twice.
+        peers = ("--peer", self.from_alice, self.alice.address, "--peer", self.from_carol, self.carol.address)
+        self.assertEqual(self.fault("--once", *peers), "permissions")
+        os.chmod(self.from_carol, 0o700)
+        code, mail, _ = self.report("--once", *peers)
+        self.assertEqual((code, [item["from"] for item in mail]), (0, [self.carol.address]))
+        # With nothing accepted, the fault itself is the result.
+        with mock.patch.object(waiter, "_open_drop", opened_to_others):
+            with self.assertRaises(waiter._Stop) as stopped:
+                waiter.wait(str(self.home), pairs, once=True, out=io.StringIO())
+        self.assertEqual(stopped.exception.code, "permissions")
+
+    def test_a_directory_that_changes_ends_the_wait(self):
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir(mode=0o700)
+        self.put(elsewhere, "planted.packet", self.seal(self.alice, "from another directory"))
+        for change in ("replaced", "linked", "opened"):
+            with self.subTest(change=change):
+                drop = self.root / ("drop " + change)
+                drop.mkdir(mode=0o700)
+                waiting = subprocess.Popen(self.command("--every", "0.2", "--peer", drop, self.alice.address),
+                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                try:
+                    time.sleep(1.0)
+                    self.assertIsNone(waiting.poll(), "it ended with nothing to report")
+                    if change == "opened":
+                        os.chmod(drop, 0o750)
+                    else:
+                        drop.rename(self.root / ("old " + change))
+                        if change == "replaced":
+                            drop.mkdir(mode=0o700)  # another private directory under the same name
+                        else:
+                            os.symlink(elsewhere, drop)
+                    out, err = waiting.communicate(timeout=30)
+                finally:
+                    waiting.kill()
+                    waiting.wait()
+                self.assertEqual((waiting.returncode, out, json.loads(err)["error"]["code"]), (2, "", "permissions"))
+                self.assertNotIn(str(self.root), err)
+        # Nothing was read through the link.
+        self.assertEqual(sorted(os.listdir(self.home)), ["identity.key"])
+
+    def test_the_same_checks_run_by_path(self):
+        # Some platforms cannot open a directory as a descriptor. The checks then go by path.
+        elsewhere = self.root / "elsewhere"
+        elsewhere.mkdir(mode=0o700)
+        self.put(elsewhere, "planted.packet", self.seal(self.alice, "from another directory"))
+        self.put(self.from_alice, "a.packet", self.seal(self.alice, "by path"))
+        self.put(self.root, "target", self.seal(self.alice, "behind a link"))
+        os.symlink(self.root / "target", self.from_alice / "link.packet")
+        os.mkfifo(self.from_alice / "pipe.packet")
+        pairs = [(str(self.from_alice), self.alice.address)]
+        with mock.patch.object(waiter, "_BY_DESCRIPTOR", False):
+            out = io.StringIO()
+            self.assertEqual(waiter.wait(str(self.home), pairs, once=True, out=out), 0)
+            found = json.loads(out.getvalue())
+            texts = [self.bob.read(item["from"], item["id"])["body"]["text"] for item in found["mail"]]
+            self.assertEqual((texts, found["ignored"]), (["by path"], 0))
+            self.assertEqual(waiter.wait(str(self.home), pairs, once=True, out=io.StringIO()), 1)
+            real, moved = waiter._open_drop, []
+
+            def replaced(drop, identity):
+                if not moved:
+                    os.rename(drop, drop + " old")
+                    os.symlink(elsewhere, drop)
+                    moved.append(drop)
+                return real(drop, identity)
+
+            with mock.patch.object(waiter, "_open_drop", replaced):
+                with self.assertRaises(waiter._Stop) as stopped:
+                    waiter.wait(str(self.home), pairs, once=True, out=io.StringIO())
+            self.assertEqual(stopped.exception.code, "permissions")
 
     def test_unusable_setups_are_refused(self):
         alice, drop = self.alice.address, self.from_alice
@@ -1386,6 +1491,17 @@ class Ledgers(TempCase):
             ledger.reserve("new%d" % i, 10**12, 1000)
         self.assertIs(ledger.reserve("old0", 2000, 1000), True)
         self.assertIs(ledger.reserve("live", 2000, 1000), False)
+
+    def test_a_key_outlives_its_message_by_two_minutes(self):
+        # One open reads the clock at 999 and verifies a message that expires
+        # at 1000. Another caller reaches the ledger first with a later clock
+        # and sweeps. The first open must still find its key held.
+        for clock, held in ((1000, True), (1119, True), (1120, False), (5000, False)):
+            ledger = mp.MemoryLedger()
+            self.assertIs(ledger.reserve("message", 1000, 990), True)
+            for i in range(300):
+                ledger.reserve("other%d" % i, 10**12, clock)  # fills the table, so it sweeps
+            self.assertIs(ledger.reserve("message", 1000, 999), not held, clock)
 
     def test_identity_open_refuses_a_repeat(self):
         alice, bob = mp.Identity.generate(), mp.Identity.generate()
@@ -1611,16 +1727,21 @@ class InboxLocal(TempCase):
         (peer / ".pending-leftover").write_bytes(b"x")
         (peer / "notes.txt").write_bytes(b"x")
         self.assertEqual(self.bob.prune(self.alice.address, now=sent + 59), 0)
-        self.assertEqual(self.bob.prune(self.alice.address, now=sent + 60), 1)
-        self.assertEqual(sorted(os.listdir(peer)), sorted([".pending-leftover", "notes.txt", second["id"]]))
+        # A record outlives its message by two minutes. An open that read the
+        # clock just before the expiry still meets it, whenever a prune runs.
         self.assertEqual(self.bob.prune(self.alice.address, now=sent + 60), 0)
+        self.assertEqual(self.bob.prune(self.alice.address, now=sent + 60 + 119), 0)
+        self.assertEqual(outcome(self.bob.open, self.alice.address, short, now=sent + 59)[0], "replay")
+        self.assertEqual(self.bob.prune(self.alice.address, now=sent + 60 + 120), 1)
+        self.assertEqual(sorted(os.listdir(peer)), sorted([".pending-leftover", "notes.txt", second["id"]]))
+        self.assertEqual(self.bob.prune(self.alice.address, now=sent + 60 + 120), 0)
         self.assertEqual(self.bob.read(self.alice.address, second["id"], now=sent + 60), second)
         self.assertEqual(self.bob.prune(mp.Identity.generate().address), 0)
         self.assertEqual(outcome(self.bob.prune, "nobody")[0], "invalid_address")
         # A damaged file is reported and kept. Expired ones are still removed.
         (peer / ("e" * 32)).write_bytes(b"mp1.garbage")
         os.chmod(peer / ("e" * 32), 0o600)
-        self.assertEqual(outcome(self.bob.prune, self.alice.address, now=sent + 6000)[0], "invalid_packet")
+        self.assertEqual(outcome(self.bob.prune, self.alice.address, now=sent + 6000 + 120)[0], "invalid_packet")
         self.assertEqual(sorted(name for name in os.listdir(peer) if mp.valid_id(name)), ["e" * 32])
         self.assertEqual(outcome(self.bob.open, self.alice.address, long, now=sent + 6000)[0], "expired")
 
@@ -1766,6 +1887,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_response(status)
             for name, value in headers.items():
                 self.send_header(name, value)
+            if callable(payload):
+                self.close_connection = True
+                return payload(self)  # the test writes the rest of the reply itself
             if status != 204:
                 self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
@@ -1962,6 +2086,58 @@ class RelayClient(TempCase):
         self.assertEqual(mp.Relay(self.url, READ_TOKEN).list(), [])
         self.assertEqual(self.server.seen[0]["path"], "/v1/packets")
 
+    def test_a_reply_that_stops_part_way_is_unavailable(self):
+        # The relay answered and then the transport failed. That is an outage
+        # to retry, not a relay that answers wrongly.
+        release = threading.Event()
+        self.addCleanup(release.set)
+        whole = self.packet.encode("ascii")
+
+        def cut(handler):
+            handler.send_header("Content-Length", str(len(whole)))
+            handler.end_headers()
+            handler.wfile.write(whole[:-7])
+            handler.wfile.flush()
+
+        def stalled(handler):
+            cut(handler)
+            release.wait(20)
+
+        def trickle(handler):
+            # One byte at a time, each well inside the socket timeout.
+            handler.send_header("Content-Length", str(len(whole)))
+            handler.end_headers()
+            for i in range(len(whole) - 1):
+                if release.wait(0.05):
+                    break
+                handler.wfile.write(whole[i:i + 1])
+                handler.wfile.flush()
+
+        def chunked(handler):
+            handler.send_header("Transfer-Encoding", "chunked")
+            handler.end_headers()
+            handler.wfile.write(b"%x\r\n%s\r\n" % (len(whole) - 7, whole[:-7]))
+            handler.wfile.flush()
+
+        reader = mp.Relay(self.url, READ_TOKEN, timeout=0.6)
+        for name, script in (("cut", cut), ("stalled", stalled), ("trickle", trickle), ("chunked", chunked)):
+            with self.subTest(reply=name):
+                self.reply(200, script)
+                started = time.monotonic()
+                self.assertEqual(outcome(reader.fetch, RELAY_ID)[0], "unavailable")
+                self.assertLess(time.monotonic() - started, 3, "the call outlasted twice its timeout by far")
+        # The same reply in full is still the packet, however it is framed.
+        def framed(handler):
+            handler.send_header("Transfer-Encoding", "chunked")
+            handler.end_headers()
+            handler.wfile.write(b"%x\r\n%s\r\n0\r\n\r\n" % (len(whole), whole))
+
+        self.reply(200, framed)
+        self.assertEqual(reader.fetch(RELAY_ID), self.packet)
+        # One that is too long is the relay's fault.
+        self.reply(200, whole + b"A" * mp.MAX_PACKET)
+        self.assertEqual(outcome(reader.fetch, RELAY_ID)[0], "invalid_response")
+
     def test_unreachable_and_slow_relays(self):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
@@ -2115,7 +2291,8 @@ class Live:
         self.assertEqual((code, err.id), ("replay", message["id"]))
         self.assertEqual(inbox.read(alice.address, message["id"]), message)
         self.assertEqual(inbox.prune(alice.address), 0)
-        self.assertEqual(inbox.prune(alice.address, now=message["expires"]), 1)
+        self.assertEqual(inbox.prune(alice.address, now=message["expires"] + 119), 0)
+        self.assertEqual(inbox.prune(alice.address, now=message["expires"] + 120), 1)
         self.assertEqual(cli_code(self.go_home, "read", "--from", alice.address, "--id", message["id"])[0], "not_found")
         # Python opens first, then the CLI sees the replay.
         second = alice.seal(self.go, {"text": "second"})
