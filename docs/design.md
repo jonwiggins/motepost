@@ -20,7 +20,7 @@ Imagine a worker that can write a file but cannot open a socket, a scheduler wit
 | How large can a number's exponent be? | Five digits. Beyond that, number parsers disagree, and so would implementations. | A number such as `1e100000` is refused although it only overflows. |
 | How long can a number be? | 800 characters. Beyond that, one widely used parser miscounts the digits before the point. | A long spelling of an ordinary value is refused, such as zero written to 900 decimal places. |
 | When may a replay record go? | 120 seconds after its message expires. An open reads the clock before it reaches the record. | Expired mail stays on disk two minutes longer. |
-| When has an agent been told of its mail? | When the notice was written. The waiting command records an announcement only after that, and each run starts by announcing the unexpired messages in the inbox that have no record. | A message can be announced twice. |
+| When has an agent been told of its mail? | When the notice was written. The waiting command records an announcement only after that, and each run starts by announcing the messages in the inbox that have no record and can still be read. | A message can be announced twice. |
 | What holds session state? | V1 retains encrypted mail. V2 uses a signed, one-time key per packet. | V1 lacks forward secrecy. V2 trades recovery for key deletion. Both require private local state. |
 
 ## What we tried

@@ -1371,15 +1371,35 @@ class WaitForMail(TempCase):
         self.assertEqual(sorted(texts(mail + more)), sorted("opened by hand %d" % i for i in range(waiter._MAX_BATCH + 2)))
         self.assertEqual(self.report("--once", *peer), (1, [], 0))
 
-        # Mail that expired unannounced can no longer be read. It gets its record and no notice.
-        short = self.bob.open(self.alice.address, self.seal(self.alice, "expired unannounced", ttl=1))["id"]
-        self.assertNotIn(short, os.listdir(self.told(self.alice)))
+        # A run whose clock is wrong reads live mail as expired, or as not
+        # yet due. It announces nothing and records nothing, so the mail is
+        # still there for a run whose clock is right.
+        live = self.bob.open(self.alice.address, self.seal(self.alice, "live under a wrong clock", ttl=3600))["id"]
         clock = time.time
-        with mock.patch.object(time, "time", lambda: clock() + 60):
+        for skew in (2 * 86400, -3600):
+            with mock.patch.object(time, "time", lambda: clock() + skew):
+                out = io.StringIO()
+                self.assertEqual(waiter.wait(str(self.home), pairs, once=True, out=out), 1)
+            self.assertEqual(json.loads(out.getvalue())["mail"], [])
+            self.assertNotIn(live, os.listdir(self.told(self.alice)))
+        # The clock comes right half a second into a wait. That same wait announces the message.
+        right = time.monotonic() + 0.5
+        with mock.patch.object(time, "time", lambda: clock() - (3600 if time.monotonic() < right else 0)):
             out = io.StringIO()
-            self.assertEqual(waiter.wait(str(self.home), pairs, once=True, out=out), 1)
-        self.assertEqual(json.loads(out.getvalue())["mail"], [])
-        self.assertIn(short, os.listdir(self.told(self.alice)))
+            self.assertEqual(waiter.wait(str(self.home), pairs, every=0.1, hours=10 / 3600, out=out), 0)
+        self.assertEqual(texts(json.loads(out.getvalue())["mail"]), ["live under a wrong clock"])
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+
+        # A stored copy that no longer reads is not announced. While its
+        # packet file is there, the notice counts that file as ignored.
+        packet = self.seal(self.alice, "damaged in the inbox")
+        damaged = self.home / ("inbox-" + self.told(self.alice).name[len("told-"):]) / self.bob.open(self.alice.address, packet)["id"]
+        os.chmod(damaged, 0o600)
+        damaged.write_bytes(b"mp1.garbage")
+        self.put(self.from_alice, "damaged.packet", packet)
+        self.assertEqual(self.report("--once", *peer), (1, [], 1))
+        os.remove(self.from_alice / "damaged.packet")
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
 
         # No stream, a closed one and one that fails: none of them is an announcement.
         self.put(self.from_alice, "d.packet", self.seal(self.alice, "nobody could be told"))
@@ -1421,10 +1441,64 @@ class WaitForMail(TempCase):
             with self.assertRaises(waiter._Stop):
                 waiter.wait(str(self.home), pairs, once=True, parent=os.getpid(), out=None)
             self.assertEqual(seen, [("opened", os.getpid()), ("closed",)])
+            # The watch is taken before the setup, so a fault there finds it held too.
+            del seen[:]
+            with self.assertRaises(waiter._Stop):
+                waiter.wait(str(self.home), [(str(self.root / "missing"), self.alice.address)], once=True, parent=os.getpid())
+            self.assertEqual(seen, [("opened", os.getpid()), ("closed",)])
+
+    def test_a_stored_message_that_cannot_be_read_does_not_hold_back_the_rest(self):
+        peers = ("--peer", self.from_alice, self.alice.address, "--peer", self.from_carol, self.carol.address)
+        self.assertEqual(self.report("--once", *peers), (1, [], 0))  # the first wait
+        # Two stored messages that nobody was told of. The one that comes
+        # first cannot be used, and its packet file is still in its directory.
+        packets = {}
+        for _ in range(2):
+            packet = self.seal(self.alice, "stored by hand")
+            packets[self.bob.open(self.alice.address, packet)["id"]] = packet
+        unsafe, behind = sorted(packets)
+        held = self.home / ("inbox-" + self.told(self.alice).name[len("told-"):])
+        os.chmod(held / unsafe, 0o640)
+        self.put(self.from_alice, "unsafe.packet", packets[unsafe])
+        self.put(self.from_carol, "c.packet", self.seal(self.carol, "from another sender"))
+        # The run announces the mail it can: the stored message behind it and the other sender's.
+        code, mail, ignored = self.report("--once", *peers)
+        self.assertEqual((code, len(mail), mail[0], ignored), (0, 2, {"from": self.alice.address, "id": behind}, 1))
+        self.assertEqual(self.bob.read(mail[1]["from"], mail[1]["id"])["body"]["text"], "from another sender")
+        # With nothing else to announce, every run ends in the fault until the file is put right.
+        self.assertEqual(self.fault("--once", *peers), "permissions")
+        self.assertEqual(self.fault("--once", *peers), "permissions")
+        os.chmod(held / unsafe, 0o600)
+        code, mail, _ = self.report("--once", *peers)
+        self.assertEqual((code, mail), (0, [{"from": self.alice.address, "id": unsafe}]))
+        self.assertEqual(self.report("--once", *peers), (1, [], 0))
+
+    def test_mail_stored_by_another_process_during_the_wait_is_announced(self):
+        peer = ("--peer", self.from_alice, self.alice.address)
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))  # the first wait
+        waiting = subprocess.Popen(self.command("--every", "0.2", *peer), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(1.0)  # past its start, which would find the message in the inbox
+            packet = self.seal(self.alice, "opened by hand while it waits")
+            opened = self.bob.open(self.alice.address, packet)["id"]
+            self.put(self.from_alice, "by-hand.packet", packet)
+            out, err = waiting.communicate(timeout=15)
+        finally:
+            waiting.kill()
+            waiting.wait()
+        self.assertEqual((waiting.returncode, err, json.loads(out)["mail"]), (0, "", [{"from": self.alice.address, "id": opened}]))
 
     def test_a_fault_keeps_its_status_with_nowhere_to_report_it(self):
         peer = ("--peer", self.from_alice, self.alice.address)
         self.assertEqual(self.report("--once", *peer), (1, [], 0))  # the first wait
+        # Help that nobody reads is no fault, and not the 120 of a failed flush at exit.
+        read_end, unread = os.pipe()
+        os.close(read_end)
+        self.addCleanup(os.close, unread)
+        self.assertEqual(subprocess.run(self.command("--help"), stdout=unread, stderr=subprocess.PIPE, timeout=60).returncode, 0)
+        # An unexpected failure with no stderr at all.
+        with mock.patch.object(waiter, "wait", side_effect=RuntimeError("unexpected")), mock.patch.object(sys, "stderr", None):
+            self.assertEqual(waiter.main(["--home", str(self.home), *map(str, peer)]), 2)
         gone_read, gone = os.pipe()
         os.close(gone_read)
         self.addCleanup(os.close, gone)

@@ -39,28 +39,35 @@ status 2.
 Every accepted message is announced at least once while it can still be
 read. The command accepts mail, writes the notice, and only then records
 the announcement, as an empty file HOME/told-H/ID beside the inbox's
-HOME/inbox-H/ID. Each run starts by announcing the unexpired messages in
-the inbox that have no such record, whatever came between: a fault, a
-kill, a notice nobody could read, or a packet file that has since gone.
-So a message can be announced twice. At the first wait for a sender, mail
-already in the inbox counts as announced. A message you open yourself
-after that is announced once too.
+HOME/inbox-H/ID. Each run starts by announcing the messages in the inbox
+that have no such record and that `motepost read` returns, whatever came
+between: a fault, a kill, a notice nobody could read, or a packet file
+that has since gone. So a message can be announced twice. A message that
+reads as expired or damaged is not announced, and gets no record, so a
+later run looks at it again. At the first wait for a sender, mail already
+in the inbox counts as announced. A message you open yourself after that
+is announced once too.
+
+A stored message that cannot be read at all, or that others can reach,
+is a fault. The run first announces the mail it can, with status 0. A run
+with nothing else to announce ends with status 2.
 
 Standard library only. Needs motepost_portable.py beside this file.
 """
 
-import argparse
-import hashlib
-import json
 import os
-import stat
-import sys
-import tempfile
-import time
 
-# Read before anything slow. If the process named by --parent is this
+# Read before anything else. If the process named by --parent is this
 # command's parent, a later change of parent shows that it has gone.
 _BORN_TO = os.getppid()
+
+import argparse  # noqa: E402
+import hashlib  # noqa: E402
+import json  # noqa: E402
+import stat  # noqa: E402
+import sys  # noqa: E402
+import tempfile  # noqa: E402
+import time  # noqa: E402
 
 sys.dont_write_bytecode = True
 import motepost_portable as mp  # noqa: E402
@@ -268,27 +275,43 @@ def _prepare_told(home, sender):
         raise _Stop("io", "the home cannot be used") from None
 
 
-def _unannounced(inbox, home, pending, mail):
+def _stored(inbox, sender, message_id):
+    """What `read` makes of a stored message now: "ok", "later" while the clock is behind it, or "lost".
+
+    A lost message has expired, is damaged or has gone. It gets no record:
+    a clock that was wrong for one run must not hide live mail for good.
+    """
+    try:
+        inbox.read(sender, message_id)
+    except mp.MotePostError as err:
+        if err.code in ("io", "permissions"):
+            raise _Stop(err.code, "a stored message cannot be read") from None
+        return "later" if err.code == "future" else "lost"
+    return "ok"
+
+
+def _unannounced(inbox, pending, mail):
     """Move stored mail that was never announced from pending into mail, up to the batch limit.
 
     This does not depend on the packet's file, which may have gone from its
-    drop directory. Mail that has expired can no longer be read, so it gets
-    its record without a notice.
+    drop directory. A message that cannot be read does not hold back the
+    ones after it: its fault is raised once they are collected.
     """
+    waiting, fault = [], None
     while pending and len(mail) < _MAX_BATCH:
         sender, message_id = pending.pop(0)
         try:
-            inbox.read(sender, message_id)
-        except mp.MotePostError as err:
-            if err.code == "expired":
-                try:
-                    _mark_told(home, sender, message_id)
-                except OSError:
-                    pass
-            elif err.code in ("io", "permissions"):
-                raise _Stop(err.code, "the home cannot be used") from None
+            state = _stored(inbox, sender, message_id)
+        except _Stop as stop:
+            fault = fault or stop
             continue
-        mail.append({"from": sender, "id": message_id})
+        if state == "ok":
+            mail.append({"from": sender, "id": message_id})
+        elif state == "later":
+            waiting.append((sender, message_id))  # look again on the next pass
+    pending.extend(waiting)
+    if fault is not None:
+        raise fault
 
 
 def _accept(inbox, senders, packet):
@@ -336,10 +359,20 @@ def _scan(inbox, home, peers, judged, ignored, mail):
                 if result == "bad":
                     ignored.add((drop, name))
                     continue
-                ignored.discard((drop, name))
                 state, sender, message_id = result
                 item = {"from": sender, "id": message_id}
-                if item not in mail and (state == "new" or not _was_told(home, sender, message_id)):
+                if state == "held" and item not in mail and not _was_told(home, sender, message_id):
+                    # Stored by another process during this wait, or never
+                    # announced. Announce it only if read still returns it.
+                    try:
+                        state = "new" if _stored(inbox, sender, message_id) == "ok" else "lost"
+                    except _Stop:
+                        state = "lost"  # the start of the next run reports this fault
+                    if state == "lost":
+                        ignored.add((drop, name))
+                        continue
+                ignored.discard((drop, name))
+                if state == "new" and item not in mail:
                     mail.append(item)
                     if len(mail) == _MAX_BATCH:
                         break
@@ -409,6 +442,17 @@ class _Process:
 
 def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.stdout):
     """Run the wait over (directory, address) pairs. Returns the exit status. See the module documentation."""
+    # Take hold of the parent before anything slow. On Windows its ID can
+    # pass to another process once it has ended.
+    watched = None if parent is None else _Process(parent)
+    try:
+        return _wait(home, pairs, every, hours, once, parent, watched, out)
+    finally:
+        if watched is not None:
+            watched.close()
+
+
+def _wait(home, pairs, every, hours, once, parent, watched, out):
     if not pairs:
         raise _Stop("usage", "give --peer DIR ADDRESS at least once")
     if not os.path.isabs(home):
@@ -449,30 +493,30 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
                 pass
         return status
 
-    watched = None if parent is None else _Process(parent)
-    try:
-        while True:
-            mail = []
-            try:
-                _unannounced(inbox, home, pending, mail)
-                _scan(inbox, home, peers, judged, ignored, mail)
-            except BaseException:
-                # Announce what was accepted before the fault now, not on the
-                # next run. The fault shows again then.
-                if not mail:
-                    raise
-            if mail:
-                return report(mail, 0)
-            if once or (deadline is not None and time.monotonic() >= deadline):
-                return report([], 1)
-            # An exited process that nobody has reaped still has its ID. If it
-            # was this command's parent, a new parent shows that it is gone.
-            if watched is not None and (not watched.alive() or (parent == _BORN_TO and os.getppid() != _BORN_TO)):
-                return 1  # nobody is left to tell
-            time.sleep(every)
-    finally:
-        if watched is not None:
-            watched.close()
+    while True:
+        mail, fault = [], None
+        try:
+            _unannounced(inbox, pending, mail)
+        except _Stop as stop:
+            fault = stop  # one sender's stored mail. Mail that waits in the directories still comes first.
+        try:
+            _scan(inbox, home, peers, judged, ignored, mail)
+        except BaseException:
+            # Announce what was accepted before the fault now, not on the
+            # next run. The fault shows again then.
+            if not mail:
+                raise
+        if mail:
+            return report(mail, 0)
+        if fault is not None:
+            raise fault
+        if once or (deadline is not None and time.monotonic() >= deadline):
+            return report([], 1)
+        # An exited process that nobody has reaped still has its ID. If it
+        # was this command's parent, a new parent shows that it is gone.
+        if watched is not None and (not watched.alive() or (parent == _BORN_TO and os.getppid() != _BORN_TO)):
+            return 1  # nobody is left to tell
+        time.sleep(every)
 
 
 def _say(stream, line):
@@ -533,7 +577,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    status = main()
+    try:
+        status = main()
+    except SystemExit as done:  # argparse ends --help this way
+        status = done.code
     _settle(sys.stdout)
     _settle(sys.stderr)
     sys.exit(status)
