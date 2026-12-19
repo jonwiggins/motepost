@@ -1290,9 +1290,124 @@ class WaitForMail(TempCase):
         os.remove(self.from_alice / "0.packet")  # or the same packet would be accepted afresh
         self.assertEqual(self.report("--once", *peer)[0], 1)
         self.assertNotIn(early, os.listdir(self.told(self.alice)))
-        # The record directory must stay private.
+        # The record directory must stay private, and writable: without a
+        # record, every run would announce the same mail again.
         os.chmod(self.told(self.alice), 0o755)
         self.assertEqual(self.fault("--once", *peer), "permissions")
+        if os.geteuid():  # the superuser writes anywhere
+            os.chmod(self.told(self.alice), 0o500)
+            self.assertEqual(self.fault("--once", *peer), "io")
+        os.chmod(self.told(self.alice), 0o700)
+        # A record is never written through a link.
+        os.symlink(self.root / "elsewhere", self.told(self.alice) / ("f" * 32))
+        waiter._mark_told(str(self.home), self.alice.address, "f" * 32)
+        self.assertFalse((self.root / "elsewhere").exists())
+
+    def test_stored_mail_is_announced_when_its_file_has_gone(self):
+        peer = ("--peer", self.from_alice, self.alice.address)
+        pairs = [(str(self.from_alice), self.alice.address)]
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))  # the first wait
+
+        def unread():
+            """Accept what is there, with nobody to read the notice."""
+            done = subprocess.run(self.command("--once", *peer), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                  timeout=60, preexec_fn=lambda: os.close(1))
+            self.assertEqual((done.returncode, json.loads(done.stderr)["error"]["code"]), (2, "io"))
+
+        def texts(mail):
+            return [self.bob.read(item["from"], item["id"])["body"]["text"] for item in mail]
+
+        # The sender keeps one file and replaces it before the next run.
+        self.put(self.from_alice, "latest.packet", self.seal(self.alice, "replaced before it was announced"))
+        unread()
+        os.remove(self.from_alice / "latest.packet")
+        self.put(self.from_alice, "latest.packet", self.seal(self.alice, "the replacement"))
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, texts(mail)), (0, ["replaced before it was announced", "the replacement"]))
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+
+        # The file is removed outright.
+        self.put(self.from_alice, "gone.packet", self.seal(self.alice, "removed before it was announced"))
+        unread()
+        os.remove(self.from_alice / "gone.packet")
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, texts(mail)), (0, ["removed before it was announced"]))
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+
+        # The file stays, or sits there under two names: one announcement all the same.
+        twice = self.seal(self.alice, "under two names")
+        self.put(self.from_alice, "a.packet", twice)
+        self.put(self.from_alice, "b.packet", twice)
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, texts(mail)), (0, ["under two names"]))
+        self.put(self.from_alice, "c.packet", self.seal(self.alice, "still in its directory"))
+        unread()
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, texts(mail)), (0, ["still in its directory"]))
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+
+        # More than one notice holds: the rest follow in the next run.
+        for i in range(waiter._MAX_BATCH + 2):
+            self.bob.open(self.alice.address, self.seal(self.alice, "opened by hand %d" % i))
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, len(mail)), (0, waiter._MAX_BATCH))
+        code, more, _ = self.report("--once", *peer)
+        self.assertEqual((code, len(more)), (0, 2))
+        self.assertEqual(sorted(texts(mail + more)), sorted("opened by hand %d" % i for i in range(waiter._MAX_BATCH + 2)))
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+
+        # Mail that expired unannounced can no longer be read. It gets its record and no notice.
+        short = self.bob.open(self.alice.address, self.seal(self.alice, "expired unannounced", ttl=1))["id"]
+        self.assertNotIn(short, os.listdir(self.told(self.alice)))
+        clock = time.time
+        with mock.patch.object(time, "time", lambda: clock() + 60):
+            out = io.StringIO()
+            self.assertEqual(waiter.wait(str(self.home), pairs, once=True, out=out), 1)
+        self.assertEqual(json.loads(out.getvalue())["mail"], [])
+        self.assertIn(short, os.listdir(self.told(self.alice)))
+
+        # No stream, a closed one and one that fails: none of them is an announcement.
+        self.put(self.from_alice, "d.packet", self.seal(self.alice, "nobody could be told"))
+        shut = io.StringIO()
+        shut.close()
+        broken = mock.Mock(**{"write.side_effect": OSError("broken pipe")})
+        for out in (None, shut, broken):
+            with self.assertRaises(waiter._Stop) as stopped:
+                waiter.wait(str(self.home), pairs, once=True, out=out)
+            self.assertEqual(stopped.exception.code, "io")
+        # A record that cannot be written after the notice costs a second announcement, not a fault.
+        with mock.patch.object(waiter, "_mark_told", side_effect=OSError("no space left")):
+            out = io.StringIO()
+            self.assertEqual(waiter.wait(str(self.home), pairs, once=True, out=out), 0)
+        self.assertEqual(texts(json.loads(out.getvalue())["mail"]), ["nobody could be told"])
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, texts(mail)), (0, ["nobody could be told"]))
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))
+
+    def test_a_fault_keeps_its_status_with_nowhere_to_report_it(self):
+        peer = ("--peer", self.from_alice, self.alice.address)
+        self.assertEqual(self.report("--once", *peer), (1, [], 0))  # the first wait
+        gone_read, gone = os.pipe()
+        os.close(gone_read)
+        self.addCleanup(os.close, gone)
+
+        def status(stdout, stderr, close=()):
+            done = subprocess.run(self.command("--once", *peer), stdout=stdout, stderr=stderr, timeout=60,
+                                  preexec_fn=lambda: [os.close(descriptor) for descriptor in close])
+            return done.returncode
+
+        # A fault at startup. Status 1 would say "nothing new", and 120 says nothing.
+        os.chmod(self.from_alice, 0o755)
+        self.assertEqual(status(subprocess.PIPE, None, close=[2]), 2)
+        self.assertEqual(status(subprocess.PIPE, gone), 2)
+        os.chmod(self.from_alice, 0o700)
+        # Mail, and neither stream can be written.
+        self.put(self.from_alice, "a.packet", self.seal(self.alice, "no stream at all"))
+        self.assertEqual(status(None, None, close=[1, 2]), 2)
+        self.assertEqual(status(gone, gone), 2)
+        code, mail, _ = self.report("--once", *peer)
+        self.assertEqual((code, len(mail)), (0, 1))
+        self.assertEqual(self.bob.read(self.alice.address, mail[0]["id"])["body"]["text"], "no stream at all")
 
     def test_only_verified_mail_ends_the_wait(self):
         marker = "body-marker-7d1f"
@@ -1565,8 +1680,15 @@ class WaitForMail(TempCase):
         os.symlink(drop, link)
         self.assertEqual(self.fault("--peer", open_drop, alice), "permissions")
         self.assertEqual(self.fault("--peer", link, alice), "permissions")
-        self.assertEqual(self.fault("--peer", str(link) + os.sep, alice), "permissions")  # a link all the same
-        self.assertEqual(self.report("--once", "--peer", str(drop) + os.sep, alice)[0], 1)
+        for tail in (os.sep, os.sep + ".", os.sep + "." + os.sep + os.sep):
+            self.assertEqual(self.fault("--peer", str(link) + tail, alice), "permissions")  # a link all the same
+            self.assertEqual(self.report("--once", "--peer", str(drop) + tail, alice)[0], 1)
+        import ntpath
+        import posixpath
+        for path, rules, plain in (("/", posixpath, "/"), ("/.", posixpath, "/"), ("/a/b.", posixpath, "/a/b."),
+                                   ("/a/..", posixpath, "/a/.."), ("C:\\", ntpath, "C:\\"), ("C:\\drop\\.\\", ntpath, "C:\\drop"),
+                                   ("C:/drop/", ntpath, "C:/drop"), ("\\\\host\\share\\", ntpath, "\\\\host\\share\\")):
+            self.assertEqual(waiter._plain(path, rules), plain)
         self.assertEqual(self.fault("--peer", self.root / "missing", alice), "permissions")
         self.assertEqual(self.fault("--peer", "relative", alice), "usage")
         self.assertEqual(self.fault("--peer", drop, self.bob.address), "invalid_address")
@@ -1575,8 +1697,10 @@ class WaitForMail(TempCase):
         self.assertEqual(self.fault(), "usage")
         self.assertEqual(self.fault("--peer", drop), "usage")
         self.assertEqual(self.fault("--every", "0", "--peer", drop, alice), "usage")
-        self.assertEqual(self.fault("--parent", "1", "--peer", drop, alice), "usage")
-        self.assertEqual(self.fault("--parent", "99999999999", "--peer", drop, alice), "usage")
+        for pid in ("0", "-1", "99999999999"):
+            self.assertEqual(self.fault("--parent", pid, "--peer", drop, alice), "usage")
+        # Inside a container the host that starts this command is often process 1.
+        self.assertEqual(self.report("--once", "--parent", "1", "--peer", drop, alice)[0], 1)
         self.assertEqual(self.fault("--unknown", "--peer", drop, alice), "usage")
         done = subprocess.run([sys.executable, "-B", str(HERE / "motepost_wait.py"), "--home", str(self.root / "nobody"),
                                "--peer", str(drop), alice], capture_output=True, text=True, timeout=60)
@@ -2337,9 +2461,11 @@ class RelayClient(TempCase):
         self.reply(204)
         reader.ack(RELAY_ID)
 
-    def raw_relay(self, script):
+    def raw_relay(self, script, buffer=None):
         """Serve script(connection) to each request, after its headers arrive. Returns the origin."""
         listener = socket.socket()
+        if buffer:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, buffer)  # its connections inherit this
         listener.bind(("127.0.0.1", 0))
         listener.listen(8)
         self.addCleanup(listener.close)
@@ -2469,6 +2595,44 @@ class RelayClient(TempCase):
             started = time.monotonic()
             self.assertEqual(outcome(mp.Relay(origin, READ_TOKEN, timeout=1).fetch, RELAY_ID)[0], "unavailable")
             self.assertLess(time.monotonic() - started, 1.5)
+
+    def test_time_spent_on_one_step_is_taken_from_the_next(self):
+        # A proxy that answers late, or a connection that opens late, leaves
+        # only the rest of the time to the handshake or the upload after it.
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def late(connection):
+            if not release.wait(0.8):
+                connection.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                release.wait(10)
+
+        class Slow(socket.socket):
+            def connect(self, target):
+                self.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+                time.sleep(0.6)
+                return super().connect(target)
+
+        def timed(call, *args):
+            started = time.monotonic()
+            self.assertEqual(outcome(call, *args)[0], "unavailable")
+            return time.monotonic() - started
+
+        with mock.patch.dict(os.environ):
+            for name in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "REQUEST_METHOD"):
+                os.environ.pop(name, None)
+            os.environ["https_proxy"] = self.raw_relay(late)
+            # The proxy opens the tunnel at 0.8 seconds. The handshake through it meets silence.
+            taken = timed(mp.Relay("https://relay.test", READ_TOKEN, timeout=1).fetch, RELAY_ID)
+            self.assertTrue(0.9 <= taken < 1.5, taken)
+        port = self.raw_relay(lambda connection: release.wait(10), buffer=4096).rsplit(":", 1)[1]
+        with mock.patch.object(socket, "socket", Slow):
+            # The connection opens at 0.6 seconds. Then a handshake meets silence,
+            # or nobody reads the upload.
+            taken = timed(mp.Relay("https://127.0.0.1:" + port, READ_TOKEN, timeout=1).fetch, RELAY_ID)
+            self.assertTrue(0.9 <= taken < 1.4, taken)
+            taken = timed(mp.Relay("http://127.0.0.1:" + port, WRITE_TOKEN, timeout=1).post, "mp1." + "A" * (mp.MAX_PACKET - 4))
+            self.assertTrue(0.9 <= taken < 1.4, taken)
 
     def test_unreachable_and_slow_relays(self):
         with socket.socket() as probe:

@@ -1768,7 +1768,8 @@ def _bounded(base: Any, deadline: float) -> Any:
                     self._create_connection = connect
 
                 # http.client assigns the socket here: the plain one after
-                # connecting, then the TLS one after the handshake.
+                # connecting, then the TLS one after the handshake. What
+                # follows each, a handshake or the request, gets what is left.
                 @property
                 def sock(self) -> Any:
                     return self.__dict__.get("_held")
@@ -1779,10 +1780,12 @@ def _bounded(base: Any, deadline: float) -> Any:
                     if value is not None:
                         value.settimeout(left())
 
-                def send(self, data: Any) -> None:
-                    if self.sock is not None:
-                        self.sock.settimeout(left())
-                    super().send(data)
+                def _tunnel(self) -> None:
+                    super()._tunnel()
+                    # A proxy may take most of the time to answer. The
+                    # handshake that follows gets what is left, not the
+                    # time set before the proxy's reply was read.
+                    self.sock.settimeout(left())
 
             return super().do_open(Connection, req, **http_conn_args)
 
