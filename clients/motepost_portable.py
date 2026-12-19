@@ -45,12 +45,15 @@ import base64
 import errno
 import hashlib
 import hmac
+import http.client
+import io
 import ipaddress
 import json
 import operator
 import os
 import re
 import secrets
+import socket
 import stat
 import struct
 import sys
@@ -1671,6 +1674,115 @@ def _relay_config(message: str) -> MotePostError:
     return MotePostError("relay_config", message)
 
 
+def _bounded(base: Any, deadline: float) -> Any:
+    """Return a urllib handler like `base` whose waits on a connection all end by `deadline`.
+
+    http.client gives every read the whole timeout again, and it reads the
+    status line, headers, chunk sizes and trailers a line at a time. A relay
+    that sends a byte now and then could hold such a call without limit.
+    Here each wait gets only the time that is left.
+    """
+
+    def left() -> float:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise socket.timeout("timed out")
+        return remaining
+
+    def connect(address: Any, timeout: Any = None, source_address: Any = None, **_: Any) -> Any:
+        """Like socket.create_connection, which gives each address the whole timeout.
+
+        Here the addresses not yet tried share the time that is left, so one
+        that does not answer leaves time for the next.
+        """
+        found = socket.getaddrinfo(address[0], address[1], 0, socket.SOCK_STREAM)
+        failure: Optional[OSError] = None
+        for index, (family, kind, proto, _name, target) in enumerate(found):
+            sock = None
+            try:
+                sock = socket.socket(family, kind, proto)
+                sock.settimeout(left() / (len(found) - index))
+                if source_address:
+                    sock.bind(source_address)
+                sock.connect(target)
+                return sock
+            except OSError as err:
+                failure = err
+                if sock is not None:
+                    sock.close()
+        raise failure if failure is not None else OSError("the name has no address")
+
+    class Raw(io.RawIOBase):
+        def __init__(self, sock: Any) -> None:
+            self._sock = sock
+            self._file = sock.makefile("rb", buffering=0)
+
+        def readable(self) -> bool:
+            return True
+
+        def readinto(self, buffer: Any) -> Optional[int]:
+            self._sock.settimeout(left())
+            return self._file.readinto(buffer)  # type: ignore[no-any-return]
+
+        def close(self) -> None:
+            if not self.closed:
+                try:
+                    self._file.close()
+                finally:
+                    super().close()
+
+    class Lines(io.BufferedReader):
+        last = b""  # the line read last
+
+        def readline(self, *limit: Any) -> bytes:
+            self.last = super().readline(*limit)
+            return self.last
+
+    class Response(http.client.HTTPResponse):
+        def __init__(self, sock: Any, *args: Any, **kwargs: Any) -> None:
+            super().__init__(sock, *args, **kwargs)
+            self.fp.close()
+            self.fp = Lines(Raw(sock))
+
+        def begin(self) -> None:
+            super().begin()
+            if self.fp.last not in (b"\r\n", b"\n"):
+                # http.client takes the end of the input for the end of the
+                # headers, so a reply cut inside them would pass for a whole one.
+                self.close()
+                raise http.client.RemoteDisconnected("the reply ended inside its headers")
+
+    class Handler(base):  # type: ignore[misc, valid-type]
+        def do_open(self, http_class: Any, req: Any, **http_conn_args: Any) -> Any:
+            class Connection(http_class):  # type: ignore[misc, valid-type]
+                response_class = Response
+
+                def __init__(self, *args: Any, **kwargs: Any) -> None:
+                    super().__init__(*args, **kwargs)
+                    self._create_connection = connect
+
+                # http.client assigns the socket here: the plain one after
+                # connecting, then the TLS one after the handshake.
+                @property
+                def sock(self) -> Any:
+                    return self.__dict__.get("_held")
+
+                @sock.setter
+                def sock(self, value: Any) -> None:
+                    self.__dict__["_held"] = value
+                    if value is not None:
+                        value.settimeout(left())
+
+                def send(self, data: Any) -> None:
+                    if self.sock is not None:
+                        self.sock.settimeout(left())
+                    super().send(data)
+
+            return super().do_open(Connection, req, **http_conn_args)
+
+    return Handler()
+
+
 class Relay:
     """Client for one mailbox capability on one relay origin.
 
@@ -1688,10 +1800,14 @@ class Relay:
     `not_found`, `full`, `unavailable` or `invalid_response`. Error messages
     are fixed strings and never echo the relay's response.
 
-    `timeout`, in seconds, bounds each wait on the connection. Reading a
-    reply's body also ends once that long has passed since the call began.
-    A relay that sends its reply very slowly can still hold a call longer
-    than `timeout`. Run the call under your own deadline where that matters.
+    `timeout`, in seconds, bounds the call once the relay's name has been
+    looked up. Every wait on the connection gets only the time that is
+    left, so a relay cannot hold a call longer by answering slowly. The
+    addresses the name resolves to share that time, so one that does not
+    answer leaves time for the next. Looking up the name has no limit here.
+
+    Over HTTP/1 a reply must state its length. One that does not is
+    `invalid_response`.
     """
 
     def __init__(self, origin: str, token: str, timeout: float = 15.0):
@@ -1760,10 +1876,10 @@ class Relay:
         opener.addheaders = [("User-Agent", "motepost-portable")]
         if not self._direct:
             opener.add_handler(urllib.request.ProxyHandler(urllib.request.getproxies_environment()))
-        opener.add_handler(urllib.request.HTTPHandler())
-        if hasattr(urllib.request, "HTTPSHandler"):
-            opener.add_handler(urllib.request.HTTPSHandler())
         deadline = time.monotonic() + self._timeout
+        opener.add_handler(_bounded(urllib.request.HTTPHandler, deadline))
+        if hasattr(urllib.request, "HTTPSHandler"):
+            opener.add_handler(_bounded(urllib.request.HTTPSHandler, deadline))
         try:
             response = opener.open(request, timeout=self._timeout)
         except Exception:
@@ -1786,21 +1902,15 @@ class Relay:
                 # closes, so one that was cut would pass for a whole one.
                 raise MotePostError("invalid_response", "invalid relay response")
             body = b""
-            # read1 returns after one read of the socket. read would wait for
-            # the whole length, and a reply that trickles in could then hold
-            # the call far past its deadline.
-            read = getattr(response, "read1", response.read)
             try:
                 while len(body) <= limit:
-                    chunk = read(min(65536, limit + 1 - len(body)))
+                    chunk = response.read1(min(65536, limit + 1 - len(body)))
                     if not chunk:
                         break
                     body += chunk
-                    if time.monotonic() > deadline:
-                        raise OSError("timed out")
                 # read1 reports a connection that closed early as the end of
                 # the reply. The length still owed tells the two apart.
-                if len(body) <= limit and getattr(response, "length", None):
+                if len(body) <= limit and response.length:
                     raise OSError("the reply ended early")
             except Exception:
                 # The reply stopped part way: a timeout or a dropped connection.
