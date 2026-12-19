@@ -2024,6 +2024,10 @@ class CommandLine(TempCase):
                 self.assertNotIn("id", fault)
         self.assertEqual(self.run_module(self.root / "absent", "seal", "--to", address, stdin=b"{}")[1]["code"],
                          "not_initialized")
+        # A bad argument is reported before the home is looked at, as the executable does.
+        self.assertEqual(self.run_module(self.root / "absent", "seal", "--to", address, "--format", "xml",
+                                         stdin=b'{"text":"x"}')[1]["code"], "usage")
+        self.assertFalse((self.root / "absent").exists())
         os.chmod(home / "identity.key", 0o644)
         self.assertEqual(self.run_module(home, "init")[1]["code"], "permissions")
         self.assertEqual(self.run_module(home, "seal", "--to", address, "--ttl", "5", stdin=b'{"text":"x"}')[1]["code"],
