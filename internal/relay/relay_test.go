@@ -372,7 +372,11 @@ func TestRepliesStateTheirLength(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer conn.Close()
-		fmt.Fprintf(conn, "GET %s %s\r\nHost: relay\r\nAuthorization: Bearer %s\r\n\r\n", path, version, strings.TrimSpace(string(token)))
+		authorization := ""
+		if strings.HasPrefix(path, route) { // the public documents refuse a request that carries a token
+			authorization = "Authorization: Bearer " + strings.TrimSpace(string(token)) + "\r\n"
+		}
+		fmt.Fprintf(conn, "GET %s %s\r\nHost: relay\r\n%s\r\n", path, version, authorization)
 		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
 		if err != nil {
 			t.Fatal(err)
@@ -385,7 +389,7 @@ func TestRepliesStateTheirLength(t *testing.T) {
 		return resp, body
 	}
 	for _, version := range []string{"HTTP/1.0", "HTTP/1.1"} {
-		for _, path := range []string{route + "/" + id, route} {
+		for _, path := range []string{route + "/" + id, route, "/body.schema.json", "/discovery/"} {
 			resp, body := ask(version, path)
 			if resp.StatusCode != http.StatusOK || len(body) < 2048 || resp.ContentLength != int64(len(body)) {
 				t.Fatalf("%s %s: status %d, stated length %d, body %d", version, path, resp.StatusCode, resp.ContentLength, len(body))
