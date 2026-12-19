@@ -3152,6 +3152,12 @@ class LiveRelay:
             stranger = mp.Relay(self.url, prefix + secrets.token_hex(32))
             call = (stranger.post, packet) if prefix == "mpw1." else (stranger.list,)
             self.assertEqual(outcome(*call)[0], "unauthorized")
+        # The relay reads an upload before it refuses it. If it closed the
+        # connection on unread data, the reset could reach this client before
+        # the refusal, and the call would end as unavailable.
+        large = alice.seal(bob.address, {"text": "x" * 190000})
+        for _ in range(40):
+            self.assertEqual(outcome(mp.Relay(self.url, "mpw1." + secrets.token_hex(32)).post, large)[0], "unauthorized")
         self.assertEqual(outcome(self.relay("read").fetch, "r_" + "0" * 32)[0], "not_found")
         self.assertEqual(outcome(self.relay("write").post, "mp1.A")[0], "invalid_packet")
         self.assertEqual(self.relay("read").list(), [relay_id])
