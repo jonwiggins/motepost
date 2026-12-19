@@ -152,8 +152,10 @@ Both files also hold a relay client: `mp.Relay(url, token)` in Python and
 | Browsers | Chrome 159, Firefox 162 and a WebKit build of Safari 26.6 |
 | Cloudflare `workerd` | The December 2026 release |
 
-Windows has not been tested. The Python file skips its permission checks
-there.
+On Windows, continuous integration runs both suites against `motepost.exe`.
+The Python file skips its permission checks there, because Windows has no
+such bits. Keep the home in a folder that only your account can read. The
+directory checks of `motepost_wait.py` have not run on Windows.
 
 - **Timing.** The pure Python arithmetic is not constant-time, and Python
   cannot wipe a secret from memory. Install `cryptography` where an attacker
