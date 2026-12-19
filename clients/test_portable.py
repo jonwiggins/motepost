@@ -2183,11 +2183,16 @@ class CommandLine(TempCase):
 
     def test_exchange(self):
         alice, bob = self.root / "alice home", self.root / "bob home"
+        # address reports an identity and never makes one.
+        status, fault = self.run_module(alice, "address")
+        self.assertEqual((status, fault["code"], alice.exists()), (1, "not_initialized", False))
         status, out = self.run_module(alice, "init")
         self.assertEqual(status, 0)
         alice_address = json.loads(out)["address"]
         self.assertEqual(out, '{"address":"%s"}' % alice_address)
         self.assertEqual(self.run_module(alice, "init")[1], out)
+        self.assertEqual(self.run_module(alice, "address"), (0, out))
+        self.assertEqual(self.run_module(alice, "address", "--from", alice_address)[1]["code"], "usage")
         if os.name != "nt":
             self.assertEqual((mode(alice), mode(alice / "identity.key")), (0o700, 0o600))
         bob_address = json.loads(self.run_module(bob, "init")[1])["address"]
@@ -2264,7 +2269,7 @@ class CommandLine(TempCase):
                              "permissions")
         status, out = self.run_module(home)
         described = json.loads(out)
-        self.assertEqual((status, sorted(described["commands"])), (0, ["init", "open", "read", "seal"]))
+        self.assertEqual((status, sorted(described["commands"])), (0, ["address", "init", "open", "read", "seal"]))
         self.assertIn(described["crypto"], ("pure", "cryptography"))
         self.assertEqual(json.loads(self.run_module(home, "help", env={"MOTEPOST_PURE": "1"})[1])["crypto"], "pure")
 

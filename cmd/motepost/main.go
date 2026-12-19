@@ -32,6 +32,7 @@ var commands = map[string]command{
 	"tools":    {"--peer ADDRESS [--format openai|anthropic|mcp] [--access get] [--in-url ORIGIN] [--read-token PATH] [--out-url ORIGIN] [--write-token PATH]", "Print the same tools as function definitions for a runtime without MCP."},
 	"call":     {"--tool NAME --peer ADDRESS [--access get] [--in-url ORIGIN] [--read-token PATH] [--out-url ORIGIN] [--write-token PATH]", "Run one tool with JSON arguments on stdin, return its result."},
 	"init":     {"", "Create a private identity or return its public address."},
+	"address":  {"", "Return the public address of an existing identity. Creates nothing."},
 	"seal":     {"--to ADDRESS [--ttl SECONDS] [--format packet|json]", "Read JSON body, write one encrypted packet. With --format json, write the packet and its signed message ID."},
 	"open":     {"--from ADDRESS", "Verify a packet on stdin, save ciphertext, return message once."},
 	"read":     {"--from ADDRESS --id MESSAGE_ID", "Recover a previously accepted, unexpired message."},
@@ -292,7 +293,7 @@ func run(args []string, stdin io.Reader) (any, error) {
 		return nil, mp.ErrAddress
 	}
 	switch name {
-	case "init":
+	case "init", "address":
 		return object{"address": s.Address()}, nil
 	case "read":
 		return s.Read(from, id, time.Now())
