@@ -1,0 +1,3 @@
+# Tests compare files in this repository byte for byte, and the conformance
+# corpus is hashed. Check out LF line endings on every platform.
+* text=auto eol=lf
