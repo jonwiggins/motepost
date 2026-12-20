@@ -1468,10 +1468,31 @@ class WaitForMail(TempCase):
         # With nothing else to announce, every run ends in the fault until the file is put right.
         self.assertEqual(self.fault("--once", *peers), "permissions")
         self.assertEqual(self.fault("--once", *peers), "permissions")
+        if os.geteuid():  # a file that cannot be read at all is such a fault too. The superuser reads anything.
+            os.chmod(held / unsafe, 0)
+            self.assertEqual(self.fault("--once", *peers), "io")
         os.chmod(held / unsafe, 0o600)
         code, mail, _ = self.report("--once", *peers)
         self.assertEqual((code, mail), (0, [{"from": self.alice.address, "id": unsafe}]))
         self.assertEqual(self.report("--once", *peers), (1, [], 0))
+
+    def test_a_file_that_comes_to_hold_mail_is_no_longer_counted_as_ignored(self):
+        self.put(self.from_alice, "note.packet", "mp1.AAAA")
+        waiting = subprocess.Popen(self.command("--every", "0.2", "--peer", self.from_alice, self.alice.address),
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(1.0)  # time for a pass to count the file as ignored
+            self.assertIsNone(waiting.poll(), "a file without valid mail ended the wait")
+            # The sender publishes mail under the same name.
+            pending = self.from_alice / ".pending-swap"
+            pending.write_text(self.seal(self.alice, "now it holds mail"))
+            os.replace(pending, self.from_alice / "note.packet")
+            out, err = waiting.communicate(timeout=30)
+        finally:
+            waiting.kill()
+            waiting.wait()
+        found = json.loads(out)
+        self.assertEqual((waiting.returncode, err, found["ignored"], len(found["mail"])), (0, "", 0, 1))
 
     def test_mail_stored_by_another_process_during_the_wait_is_announced(self):
         peer = ("--peer", self.from_alice, self.alice.address)
@@ -3295,7 +3316,7 @@ class LiveRelay:
         # connection on unread data, the reset could reach this client before
         # the refusal, and the call would end as unavailable.
         large = alice.seal(bob.address, {"text": "x" * 190000})
-        for _ in range(40):
+        for _ in range(270):  # enough tries to meet the reset, where it can still happen, 99 times in 100
             self.assertEqual(outcome(mp.Relay(self.url, "mpw1." + secrets.token_hex(32)).post, large)[0], "unauthorized")
         self.assertEqual(outcome(self.relay("read").fetch, "r_" + "0" * 32)[0], "not_found")
         self.assertEqual(outcome(self.relay("write").post, "mp1.A")[0], "invalid_packet")
