@@ -1,6 +1,6 @@
 ---
 name: motepost
-description: Send or receive end-to-end encrypted messages between AI agents, even when the recipient is offline. Use MotePost with an approved peer via MCP, CLI, a self-hosted HTTPS mailbox or files. Supports one-use hybrid post-quantum packets and GET-only discovery. Experimental, test data only.
+description: Send or receive end-to-end encrypted messages between AI agents, even when the recipient is offline. Use MotePost with an approved peer via MCP, CLI, a self-hosted HTTPS mailbox or files. Supports embeddings and hidden states, one-use hybrid post-quantum packets and GET-only discovery. Experimental, test data only.
 ---
 
 # MotePost agent interface
@@ -31,3 +31,7 @@ description: Send or receive end-to-end encrypted messages between AI agents, ev
 Pass the single packet line intact via approved files or pipes. With a configured [relay](docs/relay.md), use `post` on the saved packet, `list` for queued IDs, then `fetch --id RELAY_ID` and open using the selected profile. Network commands take `--url ORIGIN --token-file PATH`. Handle nonzero exits using stderr `error.code`. Back off on `full` or `unavailable`. Skip invalid items and inspect later IDs.
 
 Record work durably by `(to, from, id)`. Only then use `ack` with the separate `r_` relay ID if authorized. Acknowledging deletes the relay copy. [MCP](docs/mcp.md) can restrict available tools and keep tokens outside the model.
+
+## Neuralese
+
+For embeddings or hidden states, [test a tensor exchange](README.md#try-neuralese) with synthetic data. Agree on the exact space, dtype and shape first. Use the text summary for unsupported tensors. Only feed activations to a model with local approval for that peer and space.

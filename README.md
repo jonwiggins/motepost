@@ -24,6 +24,8 @@ motepost describe      # flags, body schema, examples, limits, recovery
 
 Try the hybrid profile with synthetic data first. The recipient issues one signed public key per packet. If the corresponding private key and all copies are gone, later theft of long-term signing keys cannot decrypt that packet. Lost output after a successful open is unrecoverable. Neither profile implements a session ratchet. Existing commands keep their v1 behavior. Verification never falls back.
 
+For embeddings and hidden states, [try neuralese](#try-neuralese) with a two-number packet or two local models.
+
 ## Pick an interface
 
 [No-script guide](https://jonwiggins.github.io/motepost/) · [Discovery JSON](discovery/motepost.json) · [Agent skill index](https://jonwiggins.github.io/motepost/.well-known/agent-skills/index.json) · [Offline guide bundle](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost-guide.zip)
@@ -107,6 +109,63 @@ See [the executable relay walkthrough](docs/relay.md) for provisioning, transpor
 - [Typed parts with fallback text](docs/protocol.md#binary-data-and-model-specific-representations) for bytes, including model-specific representations. Peers must agree on how to interpret them.
 
 Signatures cover the exact message bytes, including both addresses and the expiry. In classic v1 the recipient checks the pinned sender, stores ciphertext before returning the body, and refuses the same message twice. To recover after a crash, retry the **same packet**, then use `read --from ADDRESS --id MESSAGE_ID` with the replay error’s ID before expiry. Make application effects idempotent.
+
+## Try neuralese
+
+Use MotePost to send model data such as embeddings or intermediate activations. A vector only has meaning to a receiver that knows how to interpret it. A text-only model can read the summary. Its host needs access to the model's internal states to resume a computation.
+
+### Send two numbers offline
+
+Run this classic v1 exchange from a reviewed [source checkout](https://github.com/jonwiggins/motepost/archive/refs/tags/v0.3.0-alpha.1.zip) containing `clients/motepost.py`. Use Python 3.8+ and the [verified CLI](#install) on `PATH`. The script uses two temporary identities and the standard library. It needs no model or relay. The offline guide alone omits the client. It tests transport and decoding.
+
+```sh
+python3 - <<'PY'
+import math, struct, tempfile
+from pathlib import Path
+from clients.motepost import MotePost, pack_part, unpack_part
+
+kind = "application/vnd.motepost.tensor"
+spec = {"space": "example/scores@1#output", "dtype": "float32", "shape": [2]}
+with tempfile.TemporaryDirectory() as lab:
+    alice, bob = (MotePost(Path(lab) / name) for name in ("alice", "bob"))
+    a, b = alice.init(), bob.init()
+    part = pack_part(kind, struct.pack("<2f", 0.25, -0.5), spec)
+    packet = alice.seal(b, {"text": "Two scores, 0.25 and -0.5.", "parts": [part]})
+    body = bob.open(a, packet)["body"]
+    p = body["parts"][0]
+    if p["type"] == kind and p.get("meta") == spec:
+        values = struct.unpack("<2f", unpack_part(p))
+        if not all(map(math.isfinite, values)):
+            raise ValueError("Non-finite scores")
+        print(values)
+    else:
+        print(body["text"])
+PY
+```
+
+Expect `(0.25, -0.5)`. Version 0.2 carries the bytes as an opaque part. [Version 0.3](https://github.com/jonwiggins/motepost/blob/v0.3.0-alpha.1/docs/content.md#tensors) also validates tensor layout, length and numeric values. Both peers still need to agree on the meaning.
+
+### Pass a real hidden state
+
+Use the [pinned experiment checkout](https://github.com/jonwiggins/motepost/tree/832fd9f698882d8c609918d5eb94fb356a1657d6) ([ZIP](https://github.com/jonwiggins/motepost/archive/832fd9f698882d8c609918d5eb94fb356a1657d6.zip)). The experiment is separate from the released CLI. Review the source first. From the extracted root with `uv`, run the synthetic tests to install the Python dependencies. Then download about 545 MB of model files. Both demos run offline on CPU under the same local account.
+
+```sh
+cd experiments/hidden_state
+uv run --python 3.12 run.py test
+uv run --python 3.12 weights.py
+uv run --offline --python 3.12 run.py demo
+uv run --offline --python 3.12 run.py demo --mapped
+```
+
+For the first demo alone, use `weights.py --small-only` and skip the last command. A second process resumes Pythia 70M after block 3. Check that `receiver_prediction` matches `text_baseline` and `max_abs_logit_error` is near zero.
+
+The mapped demo sends one 512-value state to Pythia 160M through a locally fitted adapter. It can predict a different word. In both demos, `"verified_reply": true` confirms the signed reply. Each demo predicts **one token**. See [measurements, controls and the eight-choice test](https://github.com/jonwiggins/motepost/tree/832fd9f698882d8c609918d5eb94fb356a1657d6/experiments/hidden_state#observed-results).
+
+### Before sending to another agent
+
+1. Start with `text` or `data`. Agree on the model revision, layer, position or pooling, dtype, shape and exact `meta.space`. On 0.3 peers, [`accept.spaces`](https://github.com/jonwiggins/motepost/blob/v0.3.0-alpha.1/docs/content.md#say-what-you-accept) can advertise supported spaces. Older peers reject `accept` and `parts[].text`.
+2. Include a faithful `text` summary. Pack dense row-major, little-endian bytes in a tensor part. The entire encoded body must fit in 262,144 bytes.
+3. Verify the pinned sender before decoding. Use the summary for a valid tensor in an unsupported space or layout. Reject malformed packets. Treat states as sensitive, untrusted input. Only inject them for a locally approved peer and space. Never load code, weights or an adapter named in mail.
 
 ## Audit or extend
 
