@@ -1,0 +1,49 @@
+name: Publish MotePost 0.3.0-alpha.1 to the MCP Registry
+on:
+  push:
+    branches: [registry/v0.3.0-alpha.1]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.event.created && github.repository == 'jonwiggins/motepost' && github.actor == 'jonwiggins'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Check the previously tested GitHub release
+        run: |
+          set -euo pipefail
+          base=https://github.com/jonwiggins/motepost/releases/download/v0.3.0-alpha.1
+          curl --fail --silent --show-error --location --retry 3 "$base/server.json" -o server.json
+          curl --fail --silent --show-error --location --retry 3 "$base/motepost.mcpb" -o motepost.mcpb
+          echo 'e4341231eba3b43a44bb03a4167d02d8fe8bc7907503d7bb46b88814ed0dddd8  server.json' | sha256sum --check -
+          echo 'ba75315a8fef0aca3061303efa55e5b8cfbefe64de70d757c65682c98fb92ee7  motepost.mcpb' | sha256sum --check -
+          jq -e --arg url "$base/motepost.mcpb" '
+            .name == "io.github.jonwiggins/motepost" and .version == "0.3.0-alpha.1" and
+            (.packages | length) == 1 and .packages[0].identifier == $url and .packages[0].registryType == "mcpb"
+          ' server.json
+          jq -r '.packages[0].fileSha256 + "  motepost.mcpb"' server.json | sha256sum --check -
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Verify the official publisher and validate server.json
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base=https://github.com/modelcontextprotocol/registry/releases/download/v1.8.41
+          curl --fail --silent --show-error --location --retry 3 "$base/$archive" -o "$archive"
+          curl --fail --silent --show-error --location --retry 3 "$base/$archive.sigstore.json" -o "$archive.sigstore.json"
+          echo "19c312e8ca959461cdcd66dd64439a0cbfba0ba0ad546faf9ab2b69d66955821  $archive" | sha256sum --check -
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/v1.8.41" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$archive"
+          tar xzf "$archive" mcp-publisher
+          ./mcp-publisher validate server.json
+      - name: Publish this version with the project's GitHub identity
+        run: |
+          set -euo pipefail
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing server.json
