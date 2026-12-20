@@ -1,0 +1,112 @@
+{
+ "format": "motepost.vector-references/1",
+ "sender_revision": "3a05b2dc54700555644dd8392a1dcc74d8275517",
+ "sender_space": "sentence-transformers/all-MiniLM-L6-v2#embedding;normalized",
+ "receiver_space": "sentence-transformers/all-MiniLM-L6-v2#embedding;normalized",
+ "runs": {
+  "same_space": {
+   "go_to_0.3": {
+    "n": 69,
+    "top1": 68,
+    "top3": 68,
+    "candidates": 75,
+    "packet_bytes": 98116,
+    "edited": 10,
+    "edited_top1": 9,
+    "edited_lowest_score": 0.7143,
+    "first_misses": [
+     {
+      "sent": "pq_store.go:PQ.Seal",
+      "resolved": "pq_store.go:PQ.SealID",
+      "score": 0.9828
+     }
+    ],
+    "absent": {
+     "n": 1,
+     "best_lookalike_lowest": 0.9938,
+     "best_lookalike_highest": 0.9938,
+     "moved": [
+      {
+       "sent": "packet.go:Identity.Verify",
+       "resolved": "packet.go:Identity.verify",
+       "score": 0.9938
+      }
+     ]
+    }
+   },
+   "python_to_0.3": {
+    "n": 124,
+    "top1": 124,
+    "top3": 124,
+    "candidates": 126,
+    "packet_bytes": 174387,
+    "edited": 5,
+    "edited_top1": 5,
+    "edited_lowest_score": 0.8019,
+    "first_misses": []
+   },
+   "go_to_0.2": {
+    "n": 43,
+    "top1": 43,
+    "top3": 43,
+    "candidates": 43,
+    "packet_bytes": 98116,
+    "edited": 7,
+    "edited_top1": 7,
+    "edited_lowest_score": 0.6425,
+    "first_misses": [],
+    "absent": {
+     "n": 27,
+     "best_lookalike_lowest": 0.3609,
+     "best_lookalike_highest": 0.9632,
+     "moved": [
+      {
+       "sent": "packet.go:Identity.SealID",
+       "resolved": "packet.go:Identity.Seal",
+       "score": 0.9632
+      }
+     ]
+    }
+   },
+   "go_function_to_python_counterpart": {
+    "n": 24,
+    "top1": 17,
+    "top3": 22
+   },
+   "english_sentence_to_python_function": {
+    "n": 24,
+    "top1": 12,
+    "top3": 15
+   },
+   "whole_checkout_to_0.3": {
+    "n": 546,
+    "top1": 545,
+    "top3": 545,
+    "candidates": 571,
+    "packet_bytes": 762095,
+    "edited": 43,
+    "edited_top1": 42,
+    "edited_lowest_score": 0.7143,
+    "first_misses": [
+     {
+      "sent": "pq_store.go:PQ.Seal",
+      "resolved": "pq_store.go:PQ.SealID",
+      "score": 0.9828
+     }
+    ],
+    "absent": {
+     "n": 1,
+     "best_lookalike_lowest": 0.9938,
+     "best_lookalike_highest": 0.9938,
+     "moved": [
+      {
+       "sent": "packet.go:Identity.Verify",
+       "resolved": "packet.go:Identity.verify",
+       "score": 0.9938
+      }
+     ]
+    }
+   }
+  }
+ }
+}
