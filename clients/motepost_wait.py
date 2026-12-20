@@ -44,9 +44,11 @@ that have no such record and that `motepost read` returns, whatever came
 between: a fault, a kill, a notice nobody could read, or a packet file
 that has since gone. So a message can be announced twice. A message that
 reads as expired or damaged is not announced, and gets no record, so a
-later run looks at it again. At the first wait for a sender, mail already
-in the inbox counts as announced. A message you open yourself after that
-is announced once too.
+later run looks at it again. A wait reads the stored mail once, at its
+start, and after that only the mail that is not yet due. So mail that a
+clock running ahead made look expired waits for the next run. At the
+first wait for a sender, mail already in the inbox counts as announced.
+A message you open yourself after that is announced once too.
 
 A stored message that cannot be read at all, or that others can reach,
 is a fault. The run first announces the mail it can, with status 0. A run

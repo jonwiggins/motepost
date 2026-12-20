@@ -144,16 +144,22 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// refuse answers a request that the relay will not act on. It first reads
-// the body the client is sending, up to the packet limit. A connection
-// closed on unread data is reset, and the reset can reach the client before
-// the answer does: the client then reports the relay as unavailable, not
-// the refusal. A client that waits for 100 Continue has sent no body yet.
+// refuse answers a request that the relay will not act on, then reads the
+// body the client is still sending, up to the packet limit. A connection
+// closed on unread data is reset. A client that reads the answer only once
+// its upload is out can meet the reset first, and it then reports the relay
+// as unavailable, not the refusal. The answer goes out before the read, so
+// a client that listens while it sends has it at once.
 func refuse(w http.ResponseWriter, r *http.Request, status int) {
-	if r.Header.Get("Expect") == "" {
-		io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxPacket))
+	if r.ContentLength < 0 || r.ContentLength > maxPacket {
+		w.Header().Set("Connection", "close") // the client may send more than the relay reads
 	}
+	w.Header().Set("Content-Length", "0")
+	c := http.NewResponseController(w)
+	c.EnableFullDuplex() // or the server reads the body itself before it lets the answer out
 	w.WriteHeader(status)
+	c.Flush()
+	io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxPacket))
 }
 
 // reply states the length of the body. Left to itself, the server ends a
