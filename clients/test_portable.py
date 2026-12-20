@@ -1419,6 +1419,34 @@ class WaitForMail(TempCase):
         self.assertEqual((code, texts(mail)), (0, ["nobody could be told"]))
         self.assertEqual(self.report("--once", *peer), (1, [], 0))
 
+    def test_the_watch_on_a_parent_is_released(self):
+        seen = []
+
+        class Watch:
+            def __init__(self, pid):
+                seen.append(("opened", pid))
+
+            def alive(self):
+                return True
+
+            def close(self):
+                seen.append(("closed",))
+
+        pairs = [(str(self.from_alice), self.alice.address)]
+        with mock.patch.object(waiter, "_Process", Watch):
+            self.assertEqual(waiter.wait(str(self.home), pairs, once=True, parent=os.getpid(), out=io.StringIO()), 1)
+            self.assertEqual(seen, [("opened", os.getpid()), ("closed",)])
+            # And when the wait ends in a fault. On Windows the watch is a handle.
+            del seen[:]
+            with self.assertRaises(waiter._Stop):
+                waiter.wait(str(self.home), pairs, once=True, parent=os.getpid(), out=None)
+            self.assertEqual(seen, [("opened", os.getpid()), ("closed",)])
+            # The watch is taken before the setup, so a fault there finds it held too.
+            del seen[:]
+            with self.assertRaises(waiter._Stop):
+                waiter.wait(str(self.home), [(str(self.root / "missing"), self.alice.address)], once=True, parent=os.getpid())
+            self.assertEqual(seen, [("opened", os.getpid()), ("closed",)])
+
     def test_a_stored_message_that_cannot_be_read_does_not_hold_back_the_rest(self):
         peers = ("--peer", self.from_alice, self.alice.address, "--peer", self.from_carol, self.carol.address)
         self.assertEqual(self.report("--once", *peers), (1, [], 0))  # the first wait
@@ -1810,6 +1838,60 @@ class WaitForMail(TempCase):
         done = subprocess.run([sys.executable, "-B", str(HERE / "motepost_wait.py"), "--home", str(self.root / "nobody"),
                                "--peer", str(drop), alice], capture_output=True, text=True, timeout=60)
         self.assertEqual((done.returncode, json.loads(done.stderr)["error"]["code"]), (2, "not_initialized"))
+
+
+class ParentCheck(unittest.TestCase):
+    """Runs on every platform: on Windows the check must not use os.kill, which ends the process there."""
+
+    def test_checking_on_a_process_leaves_it_running(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            for _ in range(3):
+                self.assertIs(waiter._alive(child.pid), True)
+            self.assertIs(waiter._alive(os.getpid()), True)
+            self.assertIsNone(child.poll(), "the check ended the process")
+        finally:
+            child.kill()
+            child.wait()
+        self.assertIs(waiter._alive(child.pid), False)
+
+    def test_a_watched_process_is_followed_to_its_end(self):
+        # On Windows the watcher keeps a handle, because a process ID passes
+        # to a new process once the old one has ended.
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        watched = waiter._Process(child.pid)
+        try:
+            for _ in range(3):
+                self.assertIs(watched.alive(), True)
+            self.assertIsNone(child.poll(), "the check ended the process")
+            child.kill()
+            child.wait()
+            self.assertIs(watched.alive(), False)
+        finally:
+            watched.close()
+            child.kill()
+            child.wait()
+        watched.close()  # closing twice is harmless
+        gone = waiter._Process(child.pid)
+        self.assertIs(gone.alive(), False)
+        gone.close()
+
+
+@unittest.skipUnless(os.name == "nt", "Windows directory junctions")
+class Junctions(TempCase):
+    def test_a_junction_is_not_a_drop_directory(self):
+        # lstat calls a junction a directory. It leads to another one, and
+        # that one can be changed without the junction's own identity changing.
+        target, link = self.root / "target", self.root / "link"
+        target.mkdir()
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
+        self.assertEqual(made.returncode, 0)
+        try:
+            self.assertIsNotNone(waiter._drop_identity(str(target)))
+            self.assertIsNone(waiter._drop_identity(str(link)))
+        finally:
+            os.rmdir(link)  # removes the junction, not what it leads to
+        self.assertTrue(target.is_dir())
 
 
 class ErrorText(unittest.TestCase):
@@ -2274,10 +2356,11 @@ class CommandLine(TempCase):
         self.assertEqual(self.run_module(self.root / "absent", "seal", "--to", address, "--format", "xml",
                                          stdin=b'{"text":"x"}')[1]["code"], "usage")
         self.assertFalse((self.root / "absent").exists())
-        os.chmod(home / "identity.key", 0o644)
-        self.assertEqual(self.run_module(home, "init")[1]["code"], "permissions")
-        self.assertEqual(self.run_module(home, "seal", "--to", address, "--ttl", "5", stdin=b'{"text":"x"}')[1]["code"],
-                         "permissions")
+        if os.name != "nt":  # Windows has no permission bits to refuse
+            os.chmod(home / "identity.key", 0o644)
+            self.assertEqual(self.run_module(home, "init")[1]["code"], "permissions")
+            self.assertEqual(self.run_module(home, "seal", "--to", address, "--ttl", "5", stdin=b'{"text":"x"}')[1]["code"],
+                             "permissions")
         status, out = self.run_module(home)
         described = json.loads(out)
         self.assertEqual((status, sorted(described["commands"])), (0, ["init", "open", "read", "seal"]))

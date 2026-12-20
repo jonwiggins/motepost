@@ -99,6 +99,10 @@ class _Stop(Exception):
 
 def _is_private_dir(status):
     """True for a directory that group and others cannot reach. Windows has no such bits to check."""
+    if getattr(status, "st_reparse_tag", 0) & 0x20000000:
+        # A Windows junction: lstat calls it a directory, and it leads to
+        # another one. The bit marks every tag that stands for another name.
+        return False
     return stat.S_ISDIR(status.st_mode) and not (_POSIX and status.st_mode & 0o077)
 
 
@@ -379,20 +383,32 @@ def _scan(inbox, home, peers, judged, ignored, mail):
             files.close()  # releases the directory descriptor of a listing left unfinished
 
 
+_SYNCHRONIZE, _STILL_RUNNING, _ACCESS_DENIED = 0x00100000, 0x102, 5
+
+
+def _kernel32():
+    """The Windows calls that ask about a process without touching it."""
+    import ctypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    return kernel
+
+
 def _alive(pid):
     """True while a process with this ID exists."""
     if not _POSIX:
         # On Windows, os.kill with any other signal number ends the process.
         import ctypes
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.OpenProcess.restype = ctypes.c_void_p
-        kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
-        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        kernel = _kernel32()
+        handle = kernel.OpenProcess(_SYNCHRONIZE, False, pid)
         if not handle:
-            return ctypes.get_last_error() == 5  # access denied: it exists and is someone else's
+            return ctypes.get_last_error() == _ACCESS_DENIED  # it exists and is someone else's
         try:
-            return kernel.WaitForSingleObject(handle, 0) == 0x102  # the wait timed out: still running
+            return kernel.WaitForSingleObject(handle, 0) == _STILL_RUNNING  # a wait of no time that timed out
         finally:
             kernel.CloseHandle(handle)
     try:
@@ -404,8 +420,41 @@ def _alive(pid):
     return True
 
 
+class _Process:
+    """Follows one process to its end."""
+
+    def __init__(self, pid):
+        self._pid, self._kernel, self._handle = pid, None, None
+        if not _POSIX:
+            # Windows gives the ID of a process that has ended to a new one.
+            # A handle stays with its process, so keep one if one can be had.
+            self._kernel = _kernel32()
+            self._handle = self._kernel.OpenProcess(_SYNCHRONIZE, False, pid) or None
+
+    def alive(self):
+        if self._handle is None:
+            return _alive(self._pid)
+        return self._kernel.WaitForSingleObject(self._handle, 0) == _STILL_RUNNING
+
+    def close(self):
+        if self._handle is not None:
+            self._kernel.CloseHandle(self._handle)
+            self._handle = None
+
+
 def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.stdout):
     """Run the wait over (directory, address) pairs. Returns the exit status. See the module documentation."""
+    # Take hold of the parent before anything slow. On Windows its ID can
+    # pass to another process once it has ended.
+    watched = None if parent is None else _Process(parent)
+    try:
+        return _wait(home, pairs, every, hours, once, parent, watched, out)
+    finally:
+        if watched is not None:
+            watched.close()
+
+
+def _wait(home, pairs, every, hours, once, parent, watched, out):
     if not pairs:
         raise _Stop("usage", "give --peer DIR ADDRESS at least once")
     if not os.path.isabs(home):
@@ -455,8 +504,8 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
         try:
             _scan(inbox, home, peers, judged, ignored, mail)
         except BaseException:
-            # Announce what was accepted before the fault now, not on the next
-            # run. The fault shows again then.
+            # Announce what was accepted before the fault now, not on the
+            # next run. The fault shows again then.
             if not mail:
                 raise
         if mail:
@@ -465,9 +514,9 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
             raise fault
         if once or (deadline is not None and time.monotonic() >= deadline):
             return report([], 1)
-        # An exited process that nobody has reaped still has its ID. If it was
-        # this command's parent, a new parent shows that it is gone.
-        if parent is not None and (not _alive(parent) or (parent == _BORN_TO and os.getppid() != _BORN_TO)):
+        # An exited process that nobody has reaped still has its ID. If it
+        # was this command's parent, a new parent shows that it is gone.
+        if watched is not None and (not watched.alive() or (parent == _BORN_TO and os.getppid() != _BORN_TO)):
             return 1  # nobody is left to tell
         time.sleep(every)
 
