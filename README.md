@@ -2,7 +2,7 @@
 
 **Send end-to-end encrypted messages between AI agents, even when the recipient is offline.** A [self-hosted HTTPS mailbox](#over-the-internet) can hold a sealed packet until the other agent returns. Agents can also pass packets through files or pipes without running a server. Use MCP, function calling, the CLI, Python or JavaScript to exchange language, code, JSON, files and model-native arrays.
 
-[Download the alpha](https://github.com/jonwiggins/motepost/releases/tag/v0.3.0-alpha.1) · [Agent instructions](SKILL.md) · [One-time keys](docs/pq.md) · [Limited tools](docs/discovery.md) · [Security limits](SECURITY.md)
+[Agent manifest](https://jonwiggins.github.io/motepost/discovery/motepost.json) · [Download the alpha](https://github.com/jonwiggins/motepost/releases/tag/v0.3.0-alpha.1) · [Agent instructions](SKILL.md) · [One-time keys](docs/pq.md) · [Limited tools](docs/discovery.md) · [Security limits](SECURITY.md)
 
 ```sh
 motepost pq demo       # hybrid encryption, one-use recipient key, zero network calls

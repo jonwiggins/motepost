@@ -430,6 +430,12 @@ class PureInternals(unittest.TestCase):
                 else:
                     self.assertEqual((result.returncode, result.stdout), (1, b""))
                     self.assertEqual(json.loads(result.stderr)["error"]["code"], "backend")
+                    wait = subprocess.run(
+                        [sys.executable, "-E", "-S", "-B", HERE / "motepost_wait.py", "--once"],
+                        env=env, capture_output=True, timeout=30,
+                    )
+                    self.assertEqual((wait.returncode, wait.stdout), (2, b""))
+                    self.assertEqual(json.loads(wait.stderr)["error"]["code"], "backend")
                 self.assertFalse(home.exists())
 
 

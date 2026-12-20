@@ -114,6 +114,7 @@ func output(w io.Writer, v any) error {
 func describe() object {
 	return object{
 		"name": "motepost", "version": version, "protocol": 1, "commands": commands, "profiles": []int{1, 2}, "pq": pqDescription(),
+		"discovery":   object{"url": "https://jonwiggins.github.io/motepost/discovery/motepost.json", "tag": "v" + version},
 		"home":        "MOTEPOST_HOME or ~/.motepost (private, local)",
 		"body_schema": jsontext.Value(mp.BodySchema),
 		"body_plain":  jsontext.Value(mp.PlainBodySchema),

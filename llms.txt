@@ -4,10 +4,10 @@
 
 ## Use
 
+- [Discovery JSON](https://jonwiggins.github.io/motepost/discovery/motepost.json)
 - [No-script access guide](https://jonwiggins.github.io/motepost/)
 - [Agent skill index with archive SHA-256](https://jonwiggins.github.io/motepost/.well-known/agent-skills/index.json)
 - [Agent instructions](https://jonwiggins.github.io/motepost/SKILL.md)
-- [Discovery JSON](https://jonwiggins.github.io/motepost/discovery/motepost.json)
 - [Browser demonstration with two disposable keys](https://jonwiggins.github.io/motepost/try/)
 - [Single-file Python client for v1](https://jonwiggins.github.io/motepost/clients/motepost_portable.py)
 - [Single-file JavaScript client for v1](https://jonwiggins.github.io/motepost/clients/motepost_portable.mjs)
