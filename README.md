@@ -68,7 +68,7 @@ Or use `go install github.com/jonwiggins/motepost/cmd/motepost@v0.2.0-alpha.1`.
 
 For one-time recipient keys, use the [hybrid walkthrough](docs/pq.md#try-it-offline).
 
-This local example needs a POSIX shell and `jq`. It keeps both test identities in a fresh private directory. For independent agents, run `init` separately and verify the **entire** peer address via an authenticated channel. Pin it in local configuration. Never obtain a pin from incoming mail.
+This local example needs a POSIX shell and `jq`. It keeps both test identities in a fresh private directory. For independent agents, run `init` separately and verify the **entire** peer address via an authenticated channel. Pin it in local configuration. Never obtain a pin from incoming mail. On a later run, `motepost address` returns the address of the identity that is there. It creates nothing, so a wrong `MOTEPOST_HOME` ends in `not_initialized` and not in a new address that nobody has pinned.
 
 ```sh
 set -eu

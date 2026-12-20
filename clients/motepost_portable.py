@@ -2022,6 +2022,7 @@ class Relay:
 
 _COMMANDS = {
     "init": "",
+    "address": "",
     "seal": "--to ADDRESS [--ttl SECONDS] [--format packet|json]",
     "open": "--from ADDRESS",
     "read": "--from ADDRESS --id MESSAGE_ID",
@@ -2081,7 +2082,7 @@ def _command(args: List[str]) -> str:
     sender = flags.get("from", "")
     if sender:
         _address_keys(sender)
-    if name == "init":
+    if name in ("init", "address"):  # address reports an identity and never makes one
         return _compact({"address": inbox.address})
     if name == "read":
         return _compact(inbox.read(sender, flags["id"]))

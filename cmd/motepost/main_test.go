@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -47,9 +48,20 @@ func TestCommands(t *testing.T) {
 	if v := execute(t, "", "describe"); !strings.Contains(v, `"body_schema"`) {
 		t.Fatal(v)
 	}
+	// address reports an identity and never makes one. A wrong home must
+	// not hand an agent a new address that nobody has pinned.
+	if _, err := run([]string{"address"}, strings.NewReader("")); classify(err).Code != "not_initialized" {
+		t.Fatal("address on a home with no identity:", err)
+	}
+	if _, err := os.Lstat(filepath.Join(temp, "agent")); !os.IsNotExist(err) {
+		t.Fatal("address created the home", err)
+	}
 	addr := field(t, execute(t, "", "init"), "address")
-	if addr != field(t, execute(t, "", "init"), "address") {
+	if addr != field(t, execute(t, "", "init"), "address") || addr != field(t, execute(t, "", "address"), "address") {
 		t.Fatal("identity changed")
+	}
+	if _, err := run([]string{"address", "--from", addr}, strings.NewReader("")); classify(err).Code != "usage" {
+		t.Fatal("address takes no flags:", err)
 	}
 	body := `{"text":"ping"}`
 	packet := execute(t, body, "seal", "--to", addr, "--ttl", "30")
