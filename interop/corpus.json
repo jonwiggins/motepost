@@ -1,0 +1,1981 @@
+{
+ "about": "MotePost conformance cases. All keys are public test material. See interop/README.md.",
+ "clock": 1700000000,
+ "sender": {
+  "ed25519_seed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "x25519_test_scalar": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+  "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA"
+ },
+ "recipient": {
+  "ed25519_seed": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8",
+  "x25519_test_scalar": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8",
+  "address": "mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw"
+ },
+ "addresses": [
+  {
+   "note": "valid 1",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": true
+  },
+  {
+   "note": "valid 2",
+   "address": "mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw",
+   "valid": true
+  },
+  {
+   "note": "dot instead of underscore",
+   "address": "mp1.A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "embedded newline",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gH\nWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "empty",
+   "address": "",
+   "valid": false
+  },
+  {
+   "note": "leading space",
+   "address": " mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiV",
+   "valid": false
+  },
+  {
+   "note": "nonzero trailing bits",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVB",
+   "valid": false
+  },
+  {
+   "note": "one character long",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVAA",
+   "valid": false
+  },
+  {
+   "note": "one character short",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiV",
+   "valid": false
+  },
+  {
+   "note": "padding",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZi==",
+   "valid": false
+  },
+  {
+   "note": "standard alphabet",
+   "address": "mp1_++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++",
+   "valid": false
+  },
+  {
+   "note": "uppercase prefix",
+   "address": "MP1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "wrong prefix",
+   "address": "mp2_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "signing key with the other sign of x",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMTg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": true
+  },
+  {
+   "note": "signing key off the curve, y = 2, sign bit 0",
+   "address": "mp1_AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": true
+  },
+  {
+   "note": "signing key on the curve, y = 3, sign bit 0",
+   "address": "mp1_AwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": true
+  },
+  {
+   "note": "signing key coordinate two below the field prime, sign bit 0",
+   "address": "mp1_6________________________________________381gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": true
+  },
+  {
+   "note": "low-order signing key, y = 0, order 4, sign bit 0",
+   "address": "mp1_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "low-order signing key, y = 1, the neutral point, sign bit 0",
+   "address": "mp1_AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "low-order signing key, order 8, sign bit 0",
+   "address": "mp1_JuiVj8KyJ7BFw_SJ8u-Y8NXfrAXTxjM5sTgCiG1T_AU1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "low-order signing key, order 8, the other coordinate, sign bit 0",
+   "address": "mp1_xxdqcD1N2E-6PAt2DRBnDyogU_osOczGTsf9d5KsA3o1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "low-order signing key, y = p - 1, order 2, sign bit 0",
+   "address": "mp1_7P_______________________________________381gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "signing key coordinate equal to the field prime, sign bit 0",
+   "address": "mp1_7f_______________________________________381gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "signing key coordinate one above the field prime, sign bit 0",
+   "address": "mp1_7v_______________________________________381gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "largest signing key coordinate, sign bit 0",
+   "address": "mp1__________________________________________381gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "signing key off the curve, y = 2, sign bit 1",
+   "address": "mp1_AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": true
+  },
+  {
+   "note": "signing key on the curve, y = 3, sign bit 1",
+   "address": "mp1_AwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": true
+  },
+  {
+   "note": "signing key coordinate two below the field prime, sign bit 1",
+   "address": "mp1_6_________________________________________81gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": true
+  },
+  {
+   "note": "low-order signing key, y = 0, order 4, sign bit 1",
+   "address": "mp1_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "low-order signing key, y = 1, the neutral point, sign bit 1",
+   "address": "mp1_AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "low-order signing key, order 8, sign bit 1",
+   "address": "mp1_JuiVj8KyJ7BFw_SJ8u-Y8NXfrAXTxjM5sTgCiG1T_IU1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "low-order signing key, order 8, the other coordinate, sign bit 1",
+   "address": "mp1_xxdqcD1N2E-6PAt2DRBnDyogU_osOczGTsf9d5KsA_o1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "low-order signing key, y = p - 1, order 2, sign bit 1",
+   "address": "mp1_7P________________________________________81gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "signing key coordinate equal to the field prime, sign bit 1",
+   "address": "mp1_7f________________________________________81gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "signing key coordinate one above the field prime, sign bit 1",
+   "address": "mp1_7v________________________________________81gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "largest signing key coordinate, sign bit 1",
+   "address": "mp1___________________________________________81gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+   "valid": false
+  },
+  {
+   "note": "encryption key of 2",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbgCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "valid": true
+  },
+  {
+   "note": "encryption key two below the field prime",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbjr________________________________________fw",
+   "valid": true
+  },
+  {
+   "note": "low-order encryption key, u = 0",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "valid": false
+  },
+  {
+   "note": "low-order encryption key, u = 1",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbgBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "valid": false
+  },
+  {
+   "note": "low-order encryption key, order 8",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbjg63p8O0G4rhZW4_rxn8Rq2gmN65wysf2GYgUWX0m4AA",
+   "valid": false
+  },
+  {
+   "note": "low-order encryption key, order 8, the other coordinate",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbhfnJW8o1CMJLHQsVWcg-9bBERcxFgcjobYIk7d0J8RVw",
+   "valid": false
+  },
+  {
+   "note": "low-order encryption key, u = p - 1",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbjs________________________________________fw",
+   "valid": false
+  },
+  {
+   "note": "encryption key equal to the field prime",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbjt________________________________________fw",
+   "valid": false
+  },
+  {
+   "note": "encryption key one above the field prime",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbju________________________________________fw",
+   "valid": false
+  },
+  {
+   "note": "encryption key with the top bit set",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZi1A",
+   "valid": false
+  },
+  {
+   "note": "largest encryption key",
+   "address": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbj__________________________________________w",
+   "valid": false
+  }
+ ],
+ "bodies": [
+  {
+   "note": "text only",
+   "body": "{\"text\":\"hello\"}",
+   "valid": true
+  },
+  {
+   "note": "text and data, any language",
+   "body": "{\"text\":\"こんにちは 🔭\",\"data\":{\"answer\":42,\"cost\":0.015}}",
+   "valid": true
+  },
+  {
+   "note": "data may be null",
+   "body": "{\"data\":null}",
+   "valid": true
+  },
+  {
+   "note": "data may be false",
+   "body": "{\"data\":false}",
+   "valid": true
+  },
+  {
+   "note": "data may be zero",
+   "body": "{\"data\":0}",
+   "valid": true
+  },
+  {
+   "note": "data may be an empty string",
+   "body": "{\"data\":\"\"}",
+   "valid": true
+  },
+  {
+   "note": "data may be an empty array",
+   "body": "{\"data\":[]}",
+   "valid": true
+  },
+  {
+   "note": "data may be an empty object",
+   "body": "{\"data\":{}}",
+   "valid": true
+  },
+  {
+   "note": "largest safe integer",
+   "body": "{\"data\":[true,false,0,1.5e4,9007199254740991,-9007199254740991]}",
+   "valid": true
+  },
+  {
+   "note": "a fraction that rounds to the largest safe integer",
+   "body": "{\"data\":9007199254740991.4}",
+   "valid": true
+  },
+  {
+   "note": "underflow rounds to zero",
+   "body": "{\"data\":1e-400}",
+   "valid": true
+  },
+  {
+   "note": "negative zero",
+   "body": "{\"data\":-0}",
+   "valid": true
+  },
+  {
+   "note": "exponent with leading zeros",
+   "body": "{\"data\":[1e0000000001,5E-000000,0e99999]}",
+   "valid": true
+  },
+  {
+   "note": "exponent forms",
+   "body": "{\"data\":[1E3,1e+3,1e-3,0.0]}",
+   "valid": true
+  },
+  {
+   "note": "exponents of five digits",
+   "body": "{\"data\":[1e-99999,0E+99999,-0e-99999,1e-0000099999]}",
+   "valid": true
+  },
+  {
+   "note": "surrounding JSON whitespace",
+   "body": " \t\r\n{ \"text\" : \"padded\" } \n",
+   "valid": true
+  },
+  {
+   "note": "reply to a message ID",
+   "body": "{\"text\":\"hello\",\"reply_to\":\"00112233445566778899aabbccddeeff\"}",
+   "valid": true
+  },
+  {
+   "note": "U+FEFF is not whitespace",
+   "body": "{\"text\":\"\\ufeff\"}",
+   "valid": true
+  },
+  {
+   "note": "U+001C is not whitespace",
+   "body": "{\"text\":\"\\u001c\"}",
+   "valid": true
+  },
+  {
+   "note": "U+200B is not whitespace",
+   "body": "{\"text\":\"\\u200b\"}",
+   "valid": true
+  },
+  {
+   "note": "escaped member name",
+   "body": "{\"te\\u0078t\":\"x\"}",
+   "valid": true
+  },
+  {
+   "note": "escaped surrogate pair",
+   "body": "{\"text\":\"\\ud83d\\ude00\"}",
+   "valid": true
+  },
+  {
+   "note": "escaped control characters in a string",
+   "body": "{\"text\":\"a\\u0000b\\tc\"}",
+   "valid": true
+  },
+  {
+   "note": "empty member name under data",
+   "body": "{\"data\":{\"\":1}}",
+   "valid": true
+  },
+  {
+   "note": "member named __proto__",
+   "body": "{\"data\":{\"__proto__\":{\"a\":1}}}",
+   "valid": true
+  },
+  {
+   "note": "32 nested containers",
+   "gen": {
+    "prefix": "{\"data\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+    "fill": "",
+    "count": 0,
+    "suffix": "0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+   },
+   "valid": true
+  },
+  {
+   "note": "largest body",
+   "gen": {
+    "prefix": "{\"text\":\"",
+    "fill": "x",
+    "count": 262133,
+    "suffix": "\"}"
+   },
+   "valid": true
+  },
+  {
+   "note": "code as a text part",
+   "body": "{\"text\":\"A fix.\",\"parts\":[{\"type\":\"text/x-python\",\"text\":\"print(1)\\n\"}]}",
+   "valid": true
+  },
+  {
+   "note": "text part with meta",
+   "body": "{\"text\":\"One file.\",\"parts\":[{\"type\":\"text/x-go\",\"text\":\"package main\\n\",\"meta\":{\"path\":\"main.go\"}}]}",
+   "valid": true
+  },
+  {
+   "note": "text part of only whitespace",
+   "body": "{\"text\":\"A blank line.\",\"parts\":[{\"type\":\"text/plain\",\"text\":\"\\n\"}]}",
+   "valid": true
+  },
+  {
+   "note": "text part with any media type",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"image/svg+xml\",\"text\":\"<svg/>\"}]}",
+   "valid": true
+  },
+  {
+   "note": "bytes part",
+   "body": "{\"text\":\"vector\",\"parts\":[{\"type\":\"application/octet-stream\",\"bytes\":\"AQI\",\"meta\":{\"shape\":[2]}}]}",
+   "valid": true
+  },
+  {
+   "note": "empty meta",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"YQ\",\"meta\":{}}]}",
+   "valid": true
+  },
+  {
+   "note": "text and bytes parts together",
+   "body": "{\"text\":\"x\",\"data\":1,\"parts\":[{\"type\":\"text/x-diff\",\"text\":\"--- a\\n+++ b\\n\"},{\"type\":\"image/png\",\"bytes\":\"iVBORw\"}]}",
+   "valid": true
+  },
+  {
+   "note": "16 parts",
+   "body": "{\"text\":\"many\",\"parts\":[{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"}]}",
+   "valid": true
+  },
+  {
+   "note": "float32 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACAPgAAAL8\",\"meta\":{\"dtype\":\"float32\",\"shape\":[2]}}]}",
+   "valid": true
+  },
+  {
+   "note": "tensor with a space and extra meta",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACAPwAAAAA\",\"meta\":{\"dtype\":\"float32\",\"shape\":[1,2],\"space\":\"nomic-ai/nomic-embed-text-v1.5#embedding\",\"normalized\":true}}]}",
+   "valid": true
+  },
+  {
+   "note": "rank 0 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACAPw\",\"meta\":{\"dtype\":\"float32\",\"shape\":[]}}]}",
+   "valid": true
+  },
+  {
+   "note": "rank 8 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1,1,1,1,1,1,1,2]}}]}",
+   "valid": true
+  },
+  {
+   "note": "integral shape written as a fraction",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[2.0,1e0]}}]}",
+   "valid": true
+  },
+  {
+   "note": "uint8 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQL_\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[3]}}]}",
+   "valid": true
+  },
+  {
+   "note": "int8 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"gA\",\"meta\":{\"dtype\":\"int8\",\"shape\":[1]}}]}",
+   "valid": true
+  },
+  {
+   "note": "int16 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"_v8\",\"meta\":{\"dtype\":\"int16\",\"shape\":[1]}}]}",
+   "valid": true
+  },
+  {
+   "note": "uint16 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"__8\",\"meta\":{\"dtype\":\"uint16\",\"shape\":[1]}}]}",
+   "valid": true
+  },
+  {
+   "note": "int32 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"_v___w\",\"meta\":{\"dtype\":\"int32\",\"shape\":[1]}}]}",
+   "valid": true
+  },
+  {
+   "note": "uint32 token IDs",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQAAAOs7AAD_____\",\"meta\":{\"dtype\":\"uint32\",\"shape\":[3]}}]}",
+   "valid": true
+  },
+  {
+   "note": "int64 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AAAAAAAAAIA\",\"meta\":{\"dtype\":\"int64\",\"shape\":[1]}}]}",
+   "valid": true
+  },
+  {
+   "note": "uint64 tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"__________8\",\"meta\":{\"dtype\":\"uint64\",\"shape\":[1]}}]}",
+   "valid": true
+  },
+  {
+   "note": "bool tensor",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AAE\",\"meta\":{\"dtype\":\"bool\",\"shape\":[2]}}]}",
+   "valid": true
+  },
+  {
+   "note": "float16 tensor, largest finite",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"ADz_ew\",\"meta\":{\"dtype\":\"float16\",\"shape\":[2]}}]}",
+   "valid": true
+  },
+  {
+   "note": "bfloat16 tensor, largest finite",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"gD9_fw\",\"meta\":{\"dtype\":\"bfloat16\",\"shape\":[2]}}]}",
+   "valid": true
+  },
+  {
+   "note": "float64 tensor with subnormal and negative zero",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AAAAAAAA8D8BAAAAAAAAAAAAAAAAAACA\",\"meta\":{\"dtype\":\"float64\",\"shape\":[3]}}]}",
+   "valid": true
+  },
+  {
+   "note": "float32 largest finite",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"__9_fw\",\"meta\":{\"dtype\":\"float32\",\"shape\":[1]}}]}",
+   "valid": true
+  },
+  {
+   "note": "empty accept",
+   "body": "{\"text\":\"hi\",\"accept\":{}}",
+   "valid": true
+  },
+  {
+   "note": "accept with every hint",
+   "body": "{\"text\":\"hi\",\"accept\":{\"types\":[\"text/*\",\"application/vnd.motepost.tensor\",\"*/*\"],\"spaces\":[\"nomic-ai/nomic-embed-text-v1.5#embedding\",\"a\"],\"langs\":[\"en\",\"pt-BR\",\"zh-Hant-TW\"]}}",
+   "valid": true
+  },
+  {
+   "note": "accept nothing beyond text",
+   "body": "{\"data\":1,\"accept\":{\"types\":[],\"spaces\":[],\"langs\":[]}}",
+   "valid": true
+  },
+  {
+   "note": "unknown accept member is carried",
+   "body": "{\"text\":\"hi\",\"accept\":{\"future\":{\"x\":[1]},\"types\":[\"a/b\"]}}",
+   "valid": true
+  },
+  {
+   "note": "64 hints",
+   "body": "{\"text\":\"hi\",\"accept\":{\"langs\":[\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\",\"en\"]}}",
+   "valid": true
+  },
+  {
+   "note": "empty object",
+   "body": "{}",
+   "valid": false
+  },
+  {
+   "note": "null",
+   "body": "null",
+   "valid": false
+  },
+  {
+   "note": "array",
+   "body": "[]",
+   "valid": false
+  },
+  {
+   "note": "string",
+   "body": "\"text\"",
+   "valid": false
+  },
+  {
+   "note": "number",
+   "body": "1",
+   "valid": false
+  },
+  {
+   "note": "empty input",
+   "valid": false
+  },
+  {
+   "note": "whitespace only",
+   "body": " ",
+   "valid": false
+  },
+  {
+   "note": "null text",
+   "body": "{\"text\":null}",
+   "valid": false
+  },
+  {
+   "note": "empty text",
+   "body": "{\"text\":\"\"}",
+   "valid": false
+  },
+  {
+   "note": "text of one space",
+   "body": "{\"text\":\" \"}",
+   "valid": false
+  },
+  {
+   "note": "numeric text",
+   "body": "{\"text\":5}",
+   "valid": false
+  },
+  {
+   "note": "text of U+0085 only",
+   "body": "{\"text\":\"\\u0085\"}",
+   "valid": false
+  },
+  {
+   "note": "text of Unicode spaces only",
+   "body": "{\"text\":\"\\u00a0\\u1680\\u2000\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\u000b\\u000c\"}",
+   "valid": false
+  },
+  {
+   "note": "accept alone",
+   "body": "{\"accept\":{}}",
+   "valid": false
+  },
+  {
+   "note": "reply alone",
+   "body": "{\"reply_to\":\"00112233445566778899aabbccddeeff\"}",
+   "valid": false
+  },
+  {
+   "note": "uppercase member",
+   "body": "{\"data\":1,\"TEXT\":\"x\"}",
+   "valid": false
+  },
+  {
+   "note": "capitalized member",
+   "body": "{\"Text\":\"x\"}",
+   "valid": false
+  },
+  {
+   "note": "unknown member",
+   "body": "{\"data\":1,\"extra\":true}",
+   "valid": false
+  },
+  {
+   "note": "duplicate member",
+   "body": "{\"data\":1,\"data\":2}",
+   "valid": false
+  },
+  {
+   "note": "duplicate member after unescaping",
+   "body": "{\"data\":{\"a\":1,\"\\u0061\":2}}",
+   "valid": false
+  },
+  {
+   "note": "duplicate nested deep",
+   "body": "{\"data\":[{\"k\":{\"x\":1,\"x\":1}}]}",
+   "valid": false
+  },
+  {
+   "note": "duplicate member named __proto__",
+   "body": "{\"data\":{\"__proto__\":1,\"__proto__\":2}}",
+   "valid": false
+  },
+  {
+   "note": "unpaired high surrogate",
+   "body": "{\"data\":\"\\ud800\"}",
+   "valid": false
+  },
+  {
+   "note": "unpaired low surrogate",
+   "body": "{\"data\":\"\\udc00\"}",
+   "valid": false
+  },
+  {
+   "note": "reversed surrogates",
+   "body": "{\"data\":\"\\udc00\\ud800\"}",
+   "valid": false
+  },
+  {
+   "note": "unpaired surrogate in a member name",
+   "body": "{\"data\":{\"\\ud800\":1}}",
+   "valid": false
+  },
+  {
+   "note": "invalid UTF-8",
+   "body_b64": "eyJ0ZXh0Ijoi_yJ9",
+   "valid": false
+  },
+  {
+   "note": "overlong UTF-8",
+   "body_b64": "eyJ0ZXh0IjoiwK8ifQ",
+   "valid": false
+  },
+  {
+   "note": "UTF-8 encoded surrogate",
+   "body_b64": "eyJ0ZXh0Ijoi7aCAIn0",
+   "valid": false
+  },
+  {
+   "note": "byte order mark",
+   "body_b64": "77u_eyJ0ZXh0IjoieCJ9",
+   "valid": false
+  },
+  {
+   "note": "integer above the safe range",
+   "body": "{\"data\":9007199254740992}",
+   "valid": false
+  },
+  {
+   "note": "integer below the safe range",
+   "body": "{\"data\":-9007199254740992}",
+   "valid": false
+  },
+  {
+   "note": "fraction that rounds above the safe range",
+   "body": "{\"data\":9007199254740991.5}",
+   "valid": false
+  },
+  {
+   "note": "overflow",
+   "body": "{\"data\":1e900}",
+   "valid": false
+  },
+  {
+   "note": "negative overflow",
+   "body": "{\"data\":-1e900}",
+   "valid": false
+  },
+  {
+   "note": "zero with an exponent of 100000",
+   "body": "{\"data\":0e100000}",
+   "valid": false
+  },
+  {
+   "note": "exponent of -100000",
+   "body": "{\"data\":1e-100000}",
+   "valid": false
+  },
+  {
+   "note": "exponent of 100000 behind leading zeros",
+   "body": "{\"data\":0e+000100000}",
+   "valid": false
+  },
+  {
+   "note": "leading zero",
+   "body": "{\"data\":01}",
+   "valid": false
+  },
+  {
+   "note": "missing integer part",
+   "body": "{\"data\":.5}",
+   "valid": false
+  },
+  {
+   "note": "missing fraction",
+   "body": "{\"data\":1.}",
+   "valid": false
+  },
+  {
+   "note": "plus sign",
+   "body": "{\"data\":+1}",
+   "valid": false
+  },
+  {
+   "note": "NaN",
+   "body": "{\"data\":NaN}",
+   "valid": false
+  },
+  {
+   "note": "Infinity",
+   "body": "{\"data\":Infinity}",
+   "valid": false
+  },
+  {
+   "note": "hexadecimal",
+   "body": "{\"data\":0x10}",
+   "valid": false
+  },
+  {
+   "note": "second value",
+   "body": "{\"data\":1}{}",
+   "valid": false
+  },
+  {
+   "note": "trailing text",
+   "body": "{\"data\":1} x",
+   "valid": false
+  },
+  {
+   "note": "trailing comma in object",
+   "body": "{\"data\":1,}",
+   "valid": false
+  },
+  {
+   "note": "trailing comma in array",
+   "body": "{\"data\":[1,]}",
+   "valid": false
+  },
+  {
+   "note": "single quotes",
+   "body": "{'data':1}",
+   "valid": false
+  },
+  {
+   "note": "unquoted name",
+   "body": "{data:1}",
+   "valid": false
+  },
+  {
+   "note": "raw newline in a string",
+   "body": "{\"data\":\"a\nb\"}",
+   "valid": false
+  },
+  {
+   "note": "raw tab in a string",
+   "body": "{\"data\":\"a\tb\"}",
+   "valid": false
+  },
+  {
+   "note": "unknown escape",
+   "body": "{\"data\":\"\\x41\"}",
+   "valid": false
+  },
+  {
+   "note": "short unicode escape",
+   "body": "{\"data\":\"\\u12\"}",
+   "valid": false
+  },
+  {
+   "note": "truncated",
+   "body": "{\"data\":",
+   "valid": false
+  },
+  {
+   "note": "comment",
+   "body": "{\"data\":1}//x",
+   "valid": false
+  },
+  {
+   "note": "uppercase literal",
+   "body": "{\"data\":True}",
+   "valid": false
+  },
+  {
+   "note": "form feed as whitespace",
+   "body": "{\"data\":1}\f",
+   "valid": false
+  },
+  {
+   "note": "malformed reply",
+   "body": "{\"text\":\"hi\",\"reply_to\":\"bad\"}",
+   "valid": false
+  },
+  {
+   "note": "uppercase reply",
+   "body": "{\"text\":\"hi\",\"reply_to\":\"00112233445566778899AABBCCDDEEFF\"}",
+   "valid": false
+  },
+  {
+   "note": "reply ending in a line feed",
+   "body": "{\"text\":\"hi\",\"reply_to\":\"00112233445566778899aabbccddeeff\\n\"}",
+   "valid": false
+  },
+  {
+   "note": "short reply",
+   "body": "{\"text\":\"hi\",\"reply_to\":\"00112233445566778899aabbccddeef\"}",
+   "valid": false
+  },
+  {
+   "note": "null reply",
+   "body": "{\"text\":\"hi\",\"reply_to\":null}",
+   "valid": false
+  },
+  {
+   "note": "relay handle as reply",
+   "body": "{\"text\":\"hi\",\"reply_to\":\"r_00112233445566778899aabbccddeeff\"}",
+   "valid": false
+  },
+  {
+   "note": "no parts",
+   "body": "{\"text\":\"hi\",\"parts\":[]}",
+   "valid": false
+  },
+  {
+   "note": "null parts",
+   "body": "{\"text\":\"hi\",\"parts\":null}",
+   "valid": false
+  },
+  {
+   "note": "parts as object",
+   "body": "{\"text\":\"hi\",\"parts\":{}}",
+   "valid": false
+  },
+  {
+   "note": "parts without text",
+   "body": "{\"data\":1,\"parts\":[{\"type\":\"a/b\",\"bytes\":\"YQ\"}]}",
+   "valid": false
+  },
+  {
+   "note": "17 parts",
+   "body": "{\"text\":\"many\",\"parts\":[{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"},{\"type\":\"text/plain\",\"text\":\"x\"}]}",
+   "valid": false
+  },
+  {
+   "note": "null part",
+   "body": "{\"text\":\"x\",\"parts\":[null]}",
+   "valid": false
+  },
+  {
+   "note": "string part",
+   "body": "{\"text\":\"x\",\"parts\":[\"a\"]}",
+   "valid": false
+  },
+  {
+   "note": "padded bytes",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"YQ==\"}]}",
+   "valid": false
+  },
+  {
+   "note": "nonzero trailing bits",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"YR\"}]}",
+   "valid": false
+  },
+  {
+   "note": "impossible base64 length",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"Y\"}]}",
+   "valid": false
+  },
+  {
+   "note": "standard alphabet",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"+/8\"}]}",
+   "valid": false
+  },
+  {
+   "note": "space in bytes",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"Y Q\"}]}",
+   "valid": false
+  },
+  {
+   "note": "newline in bytes",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"YQ\\n\"}]}",
+   "valid": false
+  },
+  {
+   "note": "empty bytes",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"\"}]}",
+   "valid": false
+  },
+  {
+   "note": "null bytes",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":null}]}",
+   "valid": false
+  },
+  {
+   "note": "type without a slash",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"x\",\"bytes\":\"YQ\"}]}",
+   "valid": false
+  },
+  {
+   "note": "uppercase type",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"Text/Plain\",\"text\":\"x\"}]}",
+   "valid": false
+  },
+  {
+   "note": "type with a parameter",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"text/plain;charset=utf-8\",\"text\":\"x\"}]}",
+   "valid": false
+  },
+  {
+   "note": "type ending in a line feed",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"text/plain\\n\",\"text\":\"x\"}]}",
+   "valid": false
+  },
+  {
+   "note": "type with a wildcard",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"text/*\",\"text\":\"x\"}]}",
+   "valid": false
+  },
+  {
+   "note": "missing type",
+   "body": "{\"text\":\"x\",\"parts\":[{\"text\":\"x\"}]}",
+   "valid": false
+  },
+  {
+   "note": "null type",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":null,\"text\":\"x\"}]}",
+   "valid": false
+  },
+  {
+   "note": "null meta",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"YQ\",\"meta\":null}]}",
+   "valid": false
+  },
+  {
+   "note": "array meta",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"YQ\",\"meta\":[]}]}",
+   "valid": false
+  },
+  {
+   "note": "unknown part member",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"bytes\":\"YQ\",\"name\":\"f\"}]}",
+   "valid": false
+  },
+  {
+   "note": "part with text and bytes",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"text\":\"a\",\"bytes\":\"YQ\"}]}",
+   "valid": false
+  },
+  {
+   "note": "part with neither text nor bytes",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"a/b\",\"meta\":{}}]}",
+   "valid": false
+  },
+  {
+   "note": "empty part text",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"text/plain\",\"text\":\"\"}]}",
+   "valid": false
+  },
+  {
+   "note": "null part text",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"text/plain\",\"text\":null}]}",
+   "valid": false
+  },
+  {
+   "note": "numeric part text",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"text/plain\",\"text\":5}]}",
+   "valid": false
+  },
+  {
+   "note": "part text with null bytes member",
+   "body": "{\"text\":\"x\",\"parts\":[{\"type\":\"text/plain\",\"text\":\"a\",\"bytes\":null}]}",
+   "valid": false
+  },
+  {
+   "note": "33 nested containers",
+   "gen": {
+    "prefix": "{\"data\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+    "fill": "",
+    "count": 0,
+    "suffix": "0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+   },
+   "valid": false
+  },
+  {
+   "note": "number of 800 characters: 1, 794 zeros, e-794",
+   "gen": {
+    "prefix": "{\"data\":1",
+    "fill": "0",
+    "count": 794,
+    "suffix": "e-794}"
+   },
+   "valid": true
+  },
+  {
+   "note": "number of 801 characters: 1, 795 zeros, e-795",
+   "gen": {
+    "prefix": "{\"data\":1",
+    "fill": "0",
+    "count": 795,
+    "suffix": "e-795}"
+   },
+   "valid": false
+  },
+  {
+   "note": "number of 800 characters: 0., 793 zeros, 1e794",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 793,
+    "suffix": "1e794}"
+   },
+   "valid": true
+  },
+  {
+   "note": "number of 801 characters: 0., 794 zeros, 1e795",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 794,
+    "suffix": "1e795}"
+   },
+   "valid": false
+  },
+  {
+   "note": "number of 800 characters that rounds to zero",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 797,
+    "suffix": "1}"
+   },
+   "valid": true
+  },
+  {
+   "note": "number of 801 characters that rounds to zero",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 798,
+    "suffix": "1}"
+   },
+   "valid": false
+  },
+  {
+   "note": "negative number of 800 characters",
+   "gen": {
+    "prefix": "{\"data\":-0.",
+    "fill": "0",
+    "count": 796,
+    "suffix": "1}"
+   },
+   "valid": true
+  },
+  {
+   "note": "negative number of 801 characters",
+   "gen": {
+    "prefix": "{\"data\":-0.",
+    "fill": "0",
+    "count": 797,
+    "suffix": "1}"
+   },
+   "valid": false
+  },
+  {
+   "note": "integer of 800 digits",
+   "gen": {
+    "prefix": "{\"data\":1",
+    "fill": "0",
+    "count": 799,
+    "suffix": "}"
+   },
+   "valid": false
+  },
+  {
+   "note": "800 characters just above the midpoint over the safe range",
+   "gen": {
+    "prefix": "{\"data\":9007199254740991.5",
+    "fill": "0",
+    "count": 781,
+    "suffix": "1}"
+   },
+   "valid": false
+  },
+  {
+   "note": "800 characters just below the midpoint over the safe range",
+   "gen": {
+    "prefix": "{\"data\":9007199254740991.4",
+    "fill": "9",
+    "count": 782,
+    "suffix": "}"
+   },
+   "valid": true
+  },
+  {
+   "note": "800 characters just above the midpoint under the largest safe integer",
+   "gen": {
+    "prefix": "{\"data\":9007199254740990.5",
+    "fill": "0",
+    "count": 781,
+    "suffix": "1}"
+   },
+   "valid": true
+  },
+  {
+   "note": "largest safe integer behind 777 leading zeros",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 777,
+    "suffix": "9007199254740991e793}"
+   },
+   "valid": true
+  },
+  {
+   "note": "one above the largest safe integer behind 777 leading zeros",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 777,
+    "suffix": "9007199254740992e793}"
+   },
+   "valid": false
+  },
+  {
+   "note": "1035 digits before the point brought back by e-1019",
+   "gen": {
+    "prefix": "{\"data\":90071992547409930000000000000000001",
+    "fill": "0",
+    "count": 1000,
+    "suffix": "e-1019}"
+   },
+   "valid": false
+  },
+  {
+   "note": "exponent of 99999 offset by 99998 leading zeros",
+   "gen": {
+    "prefix": "{\"data\":0.",
+    "fill": "0",
+    "count": 99998,
+    "suffix": "1e99999}"
+   },
+   "valid": false
+  },
+  {
+   "note": "exponent of -99999 offset by 99999 trailing zeros",
+   "gen": {
+    "prefix": "{\"data\":1",
+    "fill": "0",
+    "count": 99999,
+    "suffix": "e-99999}"
+   },
+   "valid": false
+  },
+  {
+   "note": "one byte over the largest body",
+   "gen": {
+    "prefix": "{\"text\":\"",
+    "fill": "x",
+    "count": 262134,
+    "suffix": "\"}"
+   },
+   "valid": false
+  },
+  {
+   "note": "tensor as text",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"text\":\"[1,2]\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[2]}}]}",
+   "valid": false
+  },
+  {
+   "note": "tensor without meta",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\"}]}",
+   "valid": false
+  },
+  {
+   "note": "tensor without dtype",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"shape\":[2]}}]}",
+   "valid": false
+  },
+  {
+   "note": "tensor without shape",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\"}}]}",
+   "valid": false
+  },
+  {
+   "note": "null shape",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":null}}]}",
+   "valid": false
+  },
+  {
+   "note": "scalar shape",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":2}}]}",
+   "valid": false
+  },
+  {
+   "note": "zero dimension",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[0]}}]}",
+   "valid": false
+  },
+  {
+   "note": "zero dimension among others",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[2,0]}}]}",
+   "valid": false
+  },
+  {
+   "note": "negative dimension",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[-2]}}]}",
+   "valid": false
+  },
+  {
+   "note": "fractional dimension",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1.5]}}]}",
+   "valid": false
+  },
+  {
+   "note": "string dimension",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[\"2\"]}}]}",
+   "valid": false
+  },
+  {
+   "note": "nested shape",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[[2]]}}]}",
+   "valid": false
+  },
+  {
+   "note": "rank 9",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1,1,1,1,1,1,1,1,2]}}]}",
+   "valid": false
+  },
+  {
+   "note": "shape too small for the bytes",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "shape too large for the bytes",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[3]}}]}",
+   "valid": false
+  },
+  {
+   "note": "bytes not a multiple of the element size",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQID\",\"meta\":{\"dtype\":\"float32\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "element count beyond any body",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[262144,262144]}}]}",
+   "valid": false
+  },
+  {
+   "note": "product that wraps 64 bits",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[65536,65536,65536,65536]}}]}",
+   "valid": false
+  },
+  {
+   "note": "dimension beyond the body limit",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[9007199254740991]}}]}",
+   "valid": false
+  },
+  {
+   "note": "unknown dtype",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"meta\":{\"dtype\":\"float128\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "abbreviated dtype",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACAPw\",\"meta\":{\"dtype\":\"f32\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "uppercase dtype",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACAPw\",\"meta\":{\"dtype\":\"FLOAT32\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "dtype ending in a line feed",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACAPw\",\"meta\":{\"dtype\":\"float32\\n\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "null dtype",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":null,\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "float32 NaN",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACAPwAAwH8\",\"meta\":{\"dtype\":\"float32\",\"shape\":[2]}}]}",
+   "valid": false
+  },
+  {
+   "note": "float32 infinity",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACAfw\",\"meta\":{\"dtype\":\"float32\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "float32 negative infinity",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACA_w\",\"meta\":{\"dtype\":\"float32\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "float16 infinity",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AHw\",\"meta\":{\"dtype\":\"float16\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "float16 NaN",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"Af4\",\"meta\":{\"dtype\":\"float16\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "bfloat16 infinity",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"gH8\",\"meta\":{\"dtype\":\"bfloat16\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "float64 NaN",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQAAAAAA-H8\",\"meta\":{\"dtype\":\"float64\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "float64 infinity",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AAAAAAAA8P8\",\"meta\":{\"dtype\":\"float64\",\"shape\":[1]}}]}",
+   "valid": false
+  },
+  {
+   "note": "bool other than 0 or 1",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQI\",\"meta\":{\"dtype\":\"bool\",\"shape\":[2]}}]}",
+   "valid": false
+  },
+  {
+   "note": "empty space",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":\"\"}}]}",
+   "valid": false
+  },
+  {
+   "note": "non-ASCII space",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":\"modèle\"}}]}",
+   "valid": false
+  },
+  {
+   "note": "null space",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":null}}]}",
+   "valid": false
+  },
+  {
+   "note": "numeric space",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":5}}]}",
+   "valid": false
+  },
+  {
+   "note": "space ending in a line feed",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":\"a/b\\n\"}}]}",
+   "valid": false
+  },
+  {
+   "note": "space of 201 characters",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}]}",
+   "valid": false
+  },
+  {
+   "note": "space starting with punctuation",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":\"#x\"}}]}",
+   "valid": false
+  },
+  {
+   "note": "space with a quote",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":\"a\\\"b\"}}]}",
+   "valid": false
+  },
+  {
+   "note": "space with whitespace",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":\"a b\"}}]}",
+   "valid": false
+  },
+  {
+   "note": "space of 200 characters",
+   "body": "{\"text\":\"t\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AQ\",\"meta\":{\"dtype\":\"uint8\",\"shape\":[1],\"space\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}]}",
+   "valid": true
+  },
+  {
+   "note": "65 hints",
+   "body": "{\"text\":\"hi\",\"accept\":{\"types\":[\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\",\"a/b\"]}}",
+   "valid": false
+  },
+  {
+   "note": "accept as array",
+   "body": "{\"text\":\"hi\",\"accept\":[]}",
+   "valid": false
+  },
+  {
+   "note": "accept as string",
+   "body": "{\"text\":\"hi\",\"accept\":\"text/plain\"}",
+   "valid": false
+  },
+  {
+   "note": "accepted space ending in a line feed",
+   "body": "{\"text\":\"hi\",\"accept\":{\"spaces\":[\"a/b\\n\"]}}",
+   "valid": false
+  },
+  {
+   "note": "accepted space with whitespace",
+   "body": "{\"text\":\"hi\",\"accept\":{\"spaces\":[\"a b\"]}}",
+   "valid": false
+  },
+  {
+   "note": "accepted type ending in a line feed",
+   "body": "{\"text\":\"hi\",\"accept\":{\"types\":[\"text/*\\n\"]}}",
+   "valid": false
+  },
+  {
+   "note": "accepted type without a slash",
+   "body": "{\"text\":\"hi\",\"accept\":{\"types\":[\"text\"]}}",
+   "valid": false
+  },
+  {
+   "note": "empty language",
+   "body": "{\"text\":\"hi\",\"accept\":{\"langs\":[\"\"]}}",
+   "valid": false
+  },
+  {
+   "note": "language ending in a line feed",
+   "body": "{\"text\":\"hi\",\"accept\":{\"langs\":[\"en\\n\"]}}",
+   "valid": false
+  },
+  {
+   "note": "language with an underscore",
+   "body": "{\"text\":\"hi\",\"accept\":{\"langs\":[\"en_US\"]}}",
+   "valid": false
+  },
+  {
+   "note": "null accept",
+   "body": "{\"text\":\"hi\",\"accept\":null}",
+   "valid": false
+  },
+  {
+   "note": "null types",
+   "body": "{\"text\":\"hi\",\"accept\":{\"types\":null}}",
+   "valid": false
+  },
+  {
+   "note": "numeric accepted type",
+   "body": "{\"text\":\"hi\",\"accept\":{\"types\":[5]}}",
+   "valid": false
+  },
+  {
+   "note": "one-letter language",
+   "body": "{\"text\":\"hi\",\"accept\":{\"langs\":[\"e\"]}}",
+   "valid": false
+  },
+  {
+   "note": "types as string",
+   "body": "{\"text\":\"hi\",\"accept\":{\"types\":\"text/plain\"}}",
+   "valid": false
+  },
+  {
+   "note": "uppercase accepted type",
+   "body": "{\"text\":\"hi\",\"accept\":{\"types\":[\"TEXT/plain\"]}}",
+   "valid": false
+  },
+  {
+   "note": "wildcard type with a subtype",
+   "body": "{\"text\":\"hi\",\"accept\":{\"types\":[\"*/plain\"]}}",
+   "valid": false
+  }
+ ],
+ "packets": [
+  {
+   "note": "compact, no padding",
+   "now": 1700000001,
+   "result": "ok",
+   "signed_json": "{\"v\":1,\"id\":\"000102030405060708090a0b0c0d0e0f\",\"from\":\"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\",\"to\":\"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\",\"created\":1700000000,\"expires\":1700003600,\"body\":{\"text\":\"hello\"}}",
+   "packet": "mp1.sr7Ms-N2mFmJQiXBdw9iKHtHRP36iX90fjRkeENtNSzBorZYYc-q1_J3UCUtv6omNr0JM3ypHy4m1xQtzoVUrK-a81CwOUbOuhSnZEFWhDTeNW5jvAWx0OEH8Hc1XIcCDjh52YF-9hChwz7Ercvvog8dSd8NafcmRuTcxwJK8MLnQlF1EbMw5pbnZ2t16zSTCh9Fan1c9vUaDo4pXyx-tX-VVsRElhsfkYe0j61A248YM2Lfw_CH7qyHR_AX8mxZ2e_3bhTXMqpelwhuzsOlIdRXHApVmMDnruj-qSuSw6vUqk9PJogckdxeMF1_jWow609WZmMzreD6mRmdXHgpv99LfgYN9u-NIF3kj30zM_m4gp0nYDeEiEelrLutWRz9XbpJs6FwAct2tKzZBfJiNy1OBi8wJQO5Gg6zrLc6CAzVI8bjHP_oALKSUy-wvtcA5c7uPOfUQLqoe7RKS9YA5M2EJBWaAmHLJ37KUA68MteIQDIhW0Y0HZmuGPU_YY9jKZ200IZw5i_jU1SwhbFyB8yoPXm8kgERs9fShnNp0e27_SKi-NqH"
+  },
+  {
+   "note": "padded to 256 bytes",
+   "now": 1700000001,
+   "result": "ok",
+   "signed_json": "{\"v\":1,\"id\":\"000102030405060708090a0b0c0d0e0f\",\"from\":\"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\",\"to\":\"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\",\"created\":1700000000,\"expires\":1700003600,\"body\":{\"text\":\"hello\"}}                                                                                                                                                                                                         ",
+   "packet": "mp1.fSdTO3y2gTis_bBDeqWiWD8UnAQJ_rVJBNP2m8_9OC2ZpajuMuMdmM5qWW2ZaQRsCZDF5aQ--2ErlQXqYfo8iEhyObbr_gwGhFYhkxvn6i7wKk4NukhhrvTzO_hO8zbChmj-LhFPp-GfFvqR5oniddxEbHzPaEaOF8UDe4IH1I1-5pmAy41aa874WoDDIJ67uc1o9WQMxBLvBy_FRkJCsiOMlOkB3QfdpXLr7Ug6SGzkFB76eU057oUhOGjI21kWPC3JdqwS_wqxiJ9giiVRhnHSEiwv6ziqgKSlJwep7PVrAImxvDKFNQjKNZ-9rwZDQawW3-uTazweoommbOOYAAYFOB_ERZxuiUGU69e5_dDKe8u0A04Xra6xzlU7dwi7ReTocnc3AT68In1ZST36so5O08Uuo4P7-j_RA_8607mOQwX8ybiEst_YllXLixFHaPxqTcu7dePY-Ef1XfHNFVnFC_JEoCsqDYRyy8A7sTrvJoAZ5-nSiiPScvXsks3yFTZ4T-uP_yO1CwuNqQKlpNefLmaCWeYI92RITSgps3FoqIarHrPZh6tzIVXF8O4Ih7Ak6tJnmcw8SVst2gEzsfVPdhuDymvyn6tRbnAOrnbG8v6_7Jfg8lybcgUFEHP1GS9nqzbv229mR0R0z_xxF5eoucV6oIZrbthL4hbEJ3VbBWVRQ3u_tPhxvAhcpW8r6dIAL0KZHGl1rjuCkalEoGbvlYaxKLT7aQ1WFKi1GrWNMlP2POMHi_dsrsOQihn8LLcWcPl2OLRp7_XAZFkSs3UD-BF5htuN48m2arkcmRUQPurugOYzuyabfNRSX0ED"
+  },
+  {
+   "note": "other member order and whitespace",
+   "now": 1700000001,
+   "result": "ok",
+   "signed_json": "\n{\n \"body\": {\"data\": {\"ok\": true}, \"text\": \"hello, κόσμε\"},\n \"expires\": 1700003600, \"created\": 1700000000,\n \"to\": \"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\", \"from\": \"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\",\n \"id\": \"ffffffffffffffffffffffffffffffff\", \"v\": 1\n}\n",
+   "packet": "mp1.F0Y2pWcdVO4uPUQiHJN0gCrAU7eA4aUPWiGEopOvYlJyKxCZZPl7yjoE3_oqPwGYlsqACVKdsyIuFVx9aUzhtLEyGfEjmigUixEBxQxhxfmK6ShHnBUrhB04fOs-dYm-nZbHBNSfqCzQqOhKo0EGpVj7acOvfbi-G4q0G5S1QutW3TuKb1ZX50Ko_kv3AoHkShsE4dqmVWuvC-y3axdDYaAoY9I68IQWMOY5TSQUjTuWieNiePPx5GzoQ9l_p58nB4PEMZnzO2tW9_ZZmqvtRyiKq_YcXA2C6Sgv5-FYFBxHoUhlbkom851ChZkJHO8k4vUeuXUphjXOZGJaQGqbjv_LRwq7k2KP54ViEHxIPa1o_Pk70or2Y_2wSyBLc6RMfhOtgWIdge4v8cLZe92MRhDOs3VVI7kzsRQl18QAB82cuNodVvocu-V_5wCSUP7L3-PJfVRveWDfmvwhiN1TMjnBKT9Fjq1KGfLSUp_qwdS9AquBsosCJ9P2nXqc2Bhj7d3KnTMRulNyf45esIGSneQf9QXQRx29iuQqxJJz6yaLDl8cARMDmM-gPpUAo_K56WrYCkhOkuXELYf0E7TiLcVZWzCekuouUeNLBpPW79JCejgH9hw2JRFxwFlqc4U"
+  },
+  {
+   "note": "code part",
+   "now": 1700000001,
+   "result": "ok",
+   "signed_json": "{\"v\":1,\"id\":\"000102030405060708090a0b0c0d0e0f\",\"from\":\"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\",\"to\":\"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\",\"created\":1700000000,\"expires\":1700003600,\"body\":{\"text\":\"A fix.\",\"parts\":[{\"type\":\"text/x-python\",\"text\":\"def f(x):\\n    return x + 1\\n\",\"meta\":{\"path\":\"f.py\"}}]}}",
+   "packet": "mp1.dl__5lh7mOLp-9Lr-A9RZxkUZZ8tQqCcJ4xJ2P_HOWrxVERGkQp-alXclZ0Sc1Gab5Vcfz6wUQDnNN6rhzB8YNrWtzwuAlq6eKrAjzBh-LUGuwtZ7-RISua-F2C9YtXOQGRShL3IkeyWHYgrnrdwWxrIVlNoFrZDhgiM6v893mnjcbUU7FMJ6f85FKS_3HRsx7cY5W3z0OJIbOMsGR0NHnCATym8BgeAWr24qpKd-mnFNOuSov2400JEq1yAYHUTUtrCKmSyc8xsPZicut7niuEu4KqHXzw-rh45MX0CI5dKf9H8yHlmZcUORGk12qgTh-mID2YtoPp-4Ctfukx3pBOiU8unsWUYFXf0nqxCVAKhsCff5o4p_Eqc8g_mWYWl-4sRs8KjVhtxVUdZBELhS8ayYpu8hIkJjXTrLgtFNkCQ74bUBoWSdySGwJFc17HZBnHfyBJIcCXQAqjQE130OsgYZX27p0M5CRSrtVN_CsYTRpsl46DDwrH6MdNtS0-TfI3w_0NSPx9nC7_yfek0EyokU4hSJ1wdGP3UMbkM4_ssH3h2u4vHot6OXf3hTONBGuXc9mEBM9XceEbnbT2Ey8WRrtzjlFOBySZ3YHAbJaw8vd75y0bIh3-N9Nxz4HmZ2O09CkYoAP_7Nyek78Msocygbb86po51Ez3OauGw3-7d4FUduHY0WEw"
+  },
+  {
+   "note": "tensor part and accept",
+   "now": 1700000001,
+   "result": "ok",
+   "signed_json": "{\"v\":1,\"id\":\"000102030405060708090a0b0c0d0e0f\",\"from\":\"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\",\"to\":\"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\",\"created\":1700000000,\"expires\":1700003600,\"body\":{\"text\":\"Two scores, 0.25 and -0.5.\",\"parts\":[{\"type\":\"application/vnd.motepost.tensor\",\"bytes\":\"AACAPgAAAL8\",\"meta\":{\"dtype\":\"float32\",\"shape\":[2],\"space\":\"example/encoder-v1#embedding\"}}],\"accept\":{\"types\":[\"text/*\",\"application/vnd.motepost.tensor\"],\"spaces\":[\"example/encoder-v1#embedding\"]}}}",
+   "packet": "mp1.VxupOo2Kz-AlV8WePO9Vy-Xf39xX_q4InNk5tzGyhBJjcfthK1k1Zn73-zvxB33uT4_c51Tzm6xteBiQqjmivlj5xQ5bm9FxdwKjNBUgzPGZREle9wmSFgDU7NpAWD6BvsXMUuw8FRaW8DF5Fv3KaNwR7QicgUfGo9PH-L1gt7BGTztOxDRau69YR5-c01WG9rnZQgUHZJ71tK2eG0b12R6gK9HLbX0geJ6rTDHAeMpszC_ARd7eqJ7D2pzorvX81ER05twSgQA-3V5JEIizLl8jtRViVfqBNwVxJA-QaQcTiujadIM8eivFXzyM8wjS2-Ly8S4_qASTiTeTtMzDgZvprHfQgjLH_fvbCgoVDAdpcbr5SsMFvem8sZYiPhu78X_J7R6bhT3mCmdIUYKHtCQJ8A5UPLP7cBoJWkHLwRYGo-VVgmRVJiqHUQusa_XtBikoNbDRZ8Kgcp2JGOKdpcIL8RqL6-h4gkmqxHHTINmYOJtvJKlP9jUBNv8Mks3B55SuPfSPbjHU8kSh6D9_TcL-pud_wc6Oo-Or_3LuQsuyoYPHsJRVVkrNMEASw0jJcqrUIGAcgbXA0lfZAyMr0hQ1w4xndvxNFhR9vlDDhWNppmnZVJEKhryhIlZj0H-xxYO4EwqHfq2PW-znoP0dnDimrdxfOaUBD7Cj6HNbD2Y2iZP0MQNmUlbIQp2sjBwXhnbltlPMyBjAvfNrXwh66gp07Y0eDOvPIi4OW2AyPAJyskKJeEnVJGxbFupfgr6olj7rEZURgH5nvrKLGrAQTxCeYMrHr358jARaqtEfw3ObWgIvYJP4BzzBfB2Il2HLQurFcu-2FSUohvn4DNJAyatUznAn0NFFHA4bL8rK3LgOwaT35iyrSRDnI57kDXLwvF8F-C0NhtF-b4JuDJlHGYDXBlero5roACTzW-RtJg"
+  },
+  {
+   "note": "reply with data only",
+   "now": 1700000001,
+   "result": "ok",
+   "signed_json": "{\"v\":1,\"id\":\"000102030405060708090a0b0c0d0e0f\",\"from\":\"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\",\"to\":\"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\",\"created\":1700000000,\"expires\":1700003600,\"body\":{\"data\":[null,0,\"κ\"],\"reply_to\":\"00112233445566778899aabbccddeeff\"}}",
+   "packet": "mp1.d0JSB5SgPpKfNeYi0b4WRlxTX0j7BTl_XgN3X1ZSmBIt981NiPYQEGZCRLumr77Bd-tPGwaXL87Cv06VtJ3Ihg5EKoiCo-Ulwzpid1YzcConAYfuYGfeTA6EHii2AYRT3KLTfmP27E9p53m0IX8N8mZsu00pqmd-qT27d4nFO33yEy8QGwWPQNxte_Pcn9KHcUMZmuyuyPe2Va8-qpwGHPUgxPqx181enTgM1IPBkNMewE76hFNfr2pRAKgMqCq0WpBLChvoO4hQxVXn496TpNntMyLYMt7c4gYcJB_C9z8ikQojspXMY6MvHkNAttxWKvVLdcP0A16PFsvR_invybHDDl0RvIrVFkVH5WyFOCQICS5HSooX4CGdszu-sTF5j2ACnCW32HTVV53J8p02SVt3OCPTOSizFpVHQXukiNtxNOO4XkwSFGTPcds7No_9JHSdxbaMlTNP1c8t_posg-YnoyOeVQSH32TQ5n4HkZbd-Gom7uE-MNb_bt3DPNN_PBh2_RvCG9SiePdrvk3QaFVxcOO2uPF_nWEzYy4itz1acWVZU4ABZBkrJWH9Cw3GlbyUFHF1aTM1zN8ZrVP50L-F6t52dNO0qqzHtdlpyH-H2fzW6NU06PwIIg"
+  },
+  {
+   "note": "longest lifetime",
+   "now": 1700000001,
+   "result": "ok",
+   "signed_json": "{\"v\":1,\"id\":\"000102030405060708090a0b0c0d0e0f\",\"from\":\"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\",\"to\":\"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\",\"created\":1700000000,\"expires\":1700604800,\"body\":{\"text\":\"hello\"}}",
+   "packet": "mp1.cltBzWYauXKNTZs66TQWi01zDD2_i4JIfYmukSrELEqDgjL6AVKAt5zISQNiIcNtzXycKBUovt3qFXj3OGA1hC4p3dgVgu2ZzP74F1Qb-IAfNdX0y-2Tzh6NdqIveltQ3rGVCtmaVgtBmFKomzKPO-EIZV8-WxbGz2ffshcvJTxQcdPh4hB7JoYyFb4Z_h9PVcFFSlPfgdp2VJSfHxutJLGH6ADWw4OZ5EkrHsWCLOoTT4eelPc1BKKpsG_mW0bVljxkjBSYUA7x9OEkF2FZletkNKrFo-Jh6JzhRY3hXSP9wGer21415PHJvvOBfmVBB4V4CQ4XcxDUgrj4X3P-JYCq-Y9KnuO3_kSC2B4K5rITW6_dTMNnUhEbo-N1Ku3lkgyvan21O-EsEPHtz3TEnpuP_Wzyh0Tvl_dnJJM-CPHV_NoqVtBUjdO0wOCxEq281K9vHVMWTw5Gdr94-7kzD3hrrhKBFwXpDSdmemyxhdvVM-KULe5TABjP8npRHQWorx1vpiBZqZS16jOewVJ-xu_dJqFwm9fhqUNjjPdw1BkinzaaWWGd"
+  },
+  {
+   "note": "created 120 seconds ahead",
+   "now": 1699999880,
+   "result": "ok",
+   "signed_json": "{\"v\":1,\"id\":\"000102030405060708090a0b0c0d0e0f\",\"from\":\"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\",\"to\":\"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\",\"created\":1700000000,\"expires\":1700003600,\"body\":{\"text\":\"hello\"}}",
+   "packet": "mp1.w-48q3cygWOvC2SH3-9U15OFxvb1qmTwg5Hd0qHidxBcLAq2iWcsbhFtNylm4vF7_dyup0jAgedx1JbtYm4KOdi4XGqvnP7z_aNNNjgW-LzgMca6cvIdr5K8G3a-_H6tKyPFFUiqHHiX5RfmHskI9RLx-XTeG9BE-dqYbqf514KN6eKww-8Z7fzUNMyVeYTlKdtEHBHWrBCgRWoAl4d_ga8ZKd_ZkECI7KQYre3YNRLZ9VhGj0LRvBJWjEQ8EXQ-y_7qvk6hh3d6RkO27fuaxnl9gm3SWP3nKXNH6cSoSFnef5gEg1DGKXNOYPMW9cyB9ipuywupeQYZTKlP0J76_uKAKt8wNW9ORnW9Eo_HOw5CApyrBiR8VTVqDAMYYQdyN9Iq0ql7ic_Cis8UchhO3-tqcAPMtXMPU9pE1zVPRHhZ5VEERZYiiB946lT91FSf2JWS98lEHEG7gKciER39aiv8lXlvk69G5Xl9mgBS0mIP7-Aw_JNGUxAQqgE4fsPMP9XCVq2Pm8s63_f2yHUQ4pSKVBaQsL5Ly1c3sn0LWTOOGQhBoLXD"
+  },
+  {
+   "note": "last valid second",
+   "now": 1700003599,
+   "result": "ok",
+   "signed_json": "{\"v\":1,\"id\":\"000102030405060708090a0b0c0d0e0f\",\"from\":\"mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA\",\"to\":\"mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw\",\"created\":1700000000,\"expires\":1700003600,\"body\":{\"text\":\"hello\"}}",
+   "packet": "mp1.f199xhU3_3EVYcBBUv5DtHC_6gpjTztQy2rRrtrPWEaov1dZv0TKPLy4nUVvGExoTFvzntc2type1q3PW-gouyPvnS5B5ECleym2FZneoqfr7fX4DqJQ5oZ8m-KDCzc_dqOYHwom3rz_k7cdc4RU4iwp3Gf2yjH8SS3T5mM-uf1fbfEXamILvDT-Tw0xaY26Fmw6hnrgDIP4oQ1RX6EX0BRAJpUzlRRtkMlG4g2NMFTLzHHm-cpqvo_phXTy9F3JXyRv-a1KmZmR1578X9HQVcTlRB5T_Wh8Qd8ac8xgZFPQ0TOhjr0UEHFH9gCGNQjtp_4P-Rrm8R_1ec1AVUNz3SdIt5fSnzsta6douk-4gIv3YkyrIUxIWe9NFE8dbdUWQedcGxCdoIGlfBKzRDUz7E4tL2esOPtYsogDLtaVVD2QZACTrUAdAfNKE1GsdmYCZKNbh4FIGtRm68WbjP8hQ7gvY-iz-jWraOfSUhQs4RiKgLkVlzQRiZHGppDuP5k6Pwo4WME6mBaB8cMMNEoDwXyphvcx7lah53cxyCTTp6P_vxEgeX6S"
+  },
+  {
+   "note": "created 121 seconds ahead",
+   "now": 1699999879,
+   "result": "future",
+   "packet": "mp1.IbtTVyqRzDhyR2HGRas3jlZmMxkMiUxQR3o_A6RYmET_R7qh0hDjzwZbYecMQxpn6U4RRoN2QRubApG98XUZvlFRoSv7lzDfNGKzNzqR8xEE3s0JT6VPJgO4PBkyXG4tqPJNcuLvax1GRLxs_0YAswMUC8W-FnrhEsos2NOwvQGDlGWcEVPKAi4T2FxohzdrH0YjSziQhN0Apzqxy__Fm9ABNwPJOIOPF3b7TOsI4QYohO7QnpWO4zA92ThcO0ss8BxFTucxBUiUcLnBT0y55eDsR9YnPTtJiL_IRzCH8CcJg0T1CkRK8HWBdOmGe2qzeZ4-Bnd-V-gHd-GijgZGe_eMm6QhPU3BiRNNs544SdAFVvM28rn3G3lWZbWOTT5ZtNMeVyI7fdgEKcPq8G_eVBD4iZ2O8zx9Gbadq5TcLKkLU7tUBIu2RRVG6WsoObevXCKwdpIz7T_DEP8tV9DoR22pH5an8Gj3pcGlWPychovUtbQQBfZuNEdZeN9qyCe6rOv7M2gBImQnmilLBv0dwIsmcTH2JQQdvALPy_07fRRCbiuBeJ3R"
+  },
+  {
+   "note": "at expiry",
+   "now": 1700003600,
+   "result": "expired",
+   "packet": "mp1.uV8gsveL-YXkus4gQScuur4q49MScw_C6REiWaZDC0um3WPoEPkhufqS0ENrqjRyGEo47U1vmtX6R-Yxjuw1g-D77KZFy1e4tFcst0GP1LsjMobzl8DC-dEdY3HFpVcckYxup9lpWaeCW5sUh7hVn5bAvQ3R-EUbPlu5CsLcFTw8rc2LUYEjCKZOXbg8GOCMZcL-ECR6quzPmNZV6OfTaAKtv-zksMHTGTCMQx3dBrSk6HUuLpTQnyleZXFKia1yI--EC0oYJTzb0APvOSf0IsvoVjUoJvjGQ7hpkdGo2hGld_MN8E-yQtP5klQmQUY_Z43f8ciDNPll3R_22Mg4uKy2x1TekhtaZLFxA-dM-vjgjpUz00pzAAFvwRHdBQECkJbN28M0Jms56lv2KbochXigfFXA-TzDYIZl8IaRhZsS4x1CvePrakSv5Co1HMc_L7FboKRjjE3huzdl5s9PMy8a2fiojkQ1wtEOVCKUcFDi9hlxbnyV9rLoQii0zSn93ucfnMvHgMDxFp9bHAUcKXdG2h7Lbx84WnrshK9xsTDDF20w4nHC"
+  },
+  {
+   "note": "long after expiry",
+   "now": 1701000000,
+   "result": "expired",
+   "packet": "mp1.ELWsdLbcpar-nW829Wu-pe9tLXkhkrV0jh2I_q0CeGhO83oM1mBQ-MOsDE8irpZh_ItzdvtzhE5gByFj350T-QjQ-fIbTEvAplq4MC9rCPG5JRJ7sUkeOKXl2QcbZ2o6dyPg115s6V-DEy88XHgmNHMxqaVEGwBbv8hckK1tNfQtzV0Wuf5rCchyA6t6--mg7z4QVXvB2IHM6RlTRrmRNfu_Py4ReZgLhlnWGteoXsKzS320l7dWGgRfBgimvF2HiRGXdTq70TvgC739wBbRnvE4jwdANBWPVU1ziS7I38kcogYQw7SqF1E8OaEkmbIU-CPigdLiNkfCDVAmiWRiVzKsh7ev05a9XsDsypDvuK0R-_Je2U5Kq6o62jRqtxTZhrXfZoCbbMyo0R27yUUgipnY6ld6W8Ofjan-hc6u7xZEMXg_FaR1mM0TS8utZwo2IuE56Yqp8wwngv-MJ_Ekb8Xmr8jM35eCFI-jlpbhEcYQ5_RgcOVit4Fzbf71IabNy_Huh4Mus42fBKepNJtwHk4vsMTEiy_gw-S3L6dVqnirdAZHd7zA"
+  },
+  {
+   "note": "addressed to someone else",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.dv2ZldjDdiHt_mjHnfzV7wRcHKUHOgrRQGU6JaxvmjKJlbkVaTXKPbgxVnqRSodZS6VfwvQlPbsqUdiezX1bf0CpLuDv8bGCzb2zPLMh-DyKpyyU6jcB_Cd3Wmfc04bAhAUKP7m1dw4c-ynXne8Loutt6eZH2OpRZEPyImhPS2D0AF_JrBrvMNWXN14cpr5jvUN5yFM_Mb9_8jX_R8Nj3ijk9KgRm8SHIhJneJ26g2yx1Sn0RatY1DOiYZt0a3d-N6aVKdN1ia8APX8a4ZErDTWDW9W9yktIhziGLfeSAzqdi5xSr4u35ymYRyQn5YXg62wUW8xjG4aDRYivo7_fpA-M2FvGGTIB68iwctiB6L_Uz16XsWr374VFN_GsVSue8kb3bGXCoJWMDazSJ3o-J_5bcD_gmSScMpJpaB8AzjBGUi-w2YEnEOXkPMU2VlnHXnVxQyIEUelDJIEIaNHWOfPA8-olyv8mod1YUc5CiLRMWB85PzOF2qvsOk14CzuSsggqknTkP93nple6pDzqT6zXRJKdFoM6o5S59vr5hAgliHnOd15z"
+  },
+  {
+   "note": "claims another sender",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.mlC5OWs2TqZ4AoTS0gEM8Xby7u52gmCvimekuzb1aQ-tUAkvoz5QZuANdtMFmdXBH5NzyJfXtG37dvdDkO_kJPsr1m1HMwUiChjbwUFSou5wxkiJlV-nHhRj7d999NpX3Oa_Kyt9YRikcOst9S5IY80lj2zIxZWA1xQv_V_KXvnGDoE_--oHrL2uNHt1N6stXm8KfhZmi8A-cyVhkcSyEpNkLg4IdXyd8CyErO1gnPycynlxroODX-DjRpKV_BYhrtkgNRTVezVQJs2TT3wb8fJUI0y-SOjZqh_aN8UzXD0yWEwpw79HEnnI0NcihqoAeVO4Ld3fZtJIkfZ6TBgoIsWoGsm1lg3D8mhGI0yHMdefaZJo4xq3T6BW_Xhx2LEkJIYhkRXk22T-Pc4W6ahd0te2RmL9suwFMeSOACnPDceM8SA9WZXrcJJvSo7Jqdo4PQMuqPa1F3gPT2TR6ml50pzomuOfNmnN_v20dWtVHDK8PjLbdqVdhujMqFMSaiq0pZSX9NHLqFurzNVvq9JQLoEVIn0qL59R0wMRyUEExBgsjNm3kqPv"
+  },
+  {
+   "note": "signed by the wrong key",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.eYl55_tpUzAilbSHen2GjlGRzvNA_YDJrmSck8k0qjs0FO2R2SvY0Alc6p0hqHnPD5J12KGtIsC31Es3GaY0ekIFXP-YxOFKMr7xQRn82Hl4AR3SintwCrAX8mY4fR3094i2XYPYZaouwo246k8R4CMga-C7XgG9H38N1GO6cTzEjE-5_u52PmlHxEjkN44V4UkVnZXCgieaEQXesO5vjzo56RCERD-gwKwodl92CFu5iVaKCPX2lE6WIPhGKY5-NMAOnYsMHEWkMxPp4921WvtKdcpz4fKXELxuiaDx8b1dCt_Up_mEZHJG_tmgolNm2SvUn-Yo1Ew95s7MROenkegiqARuj5nVsumMZ927TANY1V-SXNICnTza_2el5JDKHE8Ew9WnOEas702OzeOgPcTaMyOVd5oGKg798NNYGl1NOEsgmLW4cZ6QBF9X7LNSSr9vJo60rqC5joCSnrPSxU0kWmfgGcw-7tD5tL3g-caftU5urOy-fkDd54NWNR5jRocOPbCA0NRTy0vcZNjgcDd-vMZ7tkrGyM6CFEdkvTYQyEgsRlvt"
+  },
+  {
+   "note": "pinned signing key is not a curve point, sign bit 0",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.3vfiz_FssanP1tIFKakHZKlCoz__JP__1qcjUk6BgkWpaXWensaFsdBD8GzXesL18tF3xJu0X8s-WpiDHuQv_9WtK7qhdOq26EXPNoInL5yh_4eHzVeuUgG-FfHvCogksBug32yO-OHZDCCJIkq-Uy56umLppX9LG0V1JpwP4ZjhylhjQ6k6iCTn06Bp8DFgHyA5v3q3jqE3gXHuyPdTJ6JUeB4PHqsFx2t47bUO9lzfo_kwnrefZ28fg7w59R2h8PByDRLP5Bog3rzW4bC7OsVkbnlRAU84R-ruL7YcEwdENWRNaeV3K-eA-DGaZV6Kg2GPqT66Wc_SGRC9ioYi8PwBYNfwNuj27TkirqxGtG9h2fcoSffL3uJwnq8A6bkNUC3FIbLpWdHQL4LjK6apQybv_dNnbS0Z9fqW19eRQe8NQMpNfHEp7ZmM18l9mYMUBchS-ir1ojgBGSKNuVjJiCgrsz2IbH0bmPWoZqVAun9YzpjT5VF7sSUrVQu4i7fM2mtBqkrn1YnvfFlHmGo7PbZCFzUNlTlPk_RFPTzNaQqalmDWQWp3",
+   "pin": "mp1_AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA"
+  },
+  {
+   "note": "pinned signing key is not a curve point, sign bit 1",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.FNY0ZOZT0VGV6patEn1s3EvpY_HMnvl4y8L6JEXq3wnOytYg7phgVLaPdC2JLGCmYJZMC1lIOt9DlJ8_W-91PF2cL6-oipqDVGmmd0-KyF7QYZGqq7o5PrSZzSx09s4ETXYvrcPUC68LEbSYKdNHSTuWbj7vBXBLCKUSaZiFCSIqJJb3yT2M-IyfWb8pbduj1H2kAfPifz2m4ih3b5RNNkfFGo97rX0aHfxSdMEA_cKsvW6wbL4LLCC-HX6mAd7OBY0O2U8fHjsjn8puu4e8bHEagj1qQ6-DzA66BmOkI8U2u34-Uvp2M2pRx1-U0Fb1br0RbSkNlxlFEISPJFJfyRtqgYVCmjek5WLxagaEvaksCIffRIIL05XHurBf2kth5nEXLoouAGpjuhDvPkFLx4fPzkhjiVLoYq17hmtbswBsQ-YV1yGuKIlvZpjRWDTqH7BIom6HagxXUOjRHuQfKIpn3I8nF5X1mtaILPkmZLUEPv-1AnpthQE--RVyiuIpQmyisXghHtlPIim1toPkGdKQN2u3Im0Np7D4D92Bk1wlog6Qdbpt",
+   "pin": "mp1_AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIA1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA"
+  },
+  {
+   "note": "pinned signing key has the other sign of x",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.NmBPXgy_OhzJ7g5sscxz779lODwKpAAPP8UTVWTlg1kzw16KeaEX5utTbr7b-1M-naCO7SJcQ07s_ZYp-SO3vswiOTes5zdTL7GY5W8aGfS9sO-5h-6XHUWYGX2_v3AB8FqoN9CMrN6SKk9-ptT0vukqbmTYGexFSJBWI6KziroTTs-IHL4T9_7DmNoruz63SL9dBK5omlEpY4QYZu9X5C2TR-ML8NDRq0mqJ-wFgPK23gg7mdTJou4q_9J0isfByqR8jDD2rnmFQipq8Tiql-wa_S31k29GAPZXSBecTJG4dV0fYapSVpFJ7yaLIo7cb9inepPleZifFCT6e2oqe7BcLTYX4wiVfdQ3I2aJ51RqY51kqanyrYOmtXFU1ch2hyXQOmSQAF19DO0ivKCHrXHpTZguFMdbllrzJSXyt4Ji8qz7rC0R-h66iCDa6NcxBSfziWWFFBTVJYoeaKXnq5rOp4MYA_icuvRZkZnKeMvruMkI84WuO2PnzImKeSiW5EviUblK0nwSSPcA96bX_C79-1hDliWuBTciX5wg5QX4RHcAKHd6",
+   "pin": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMTg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA"
+  },
+  {
+   "note": "pinned address has the sender's signing key and another encryption key",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.naZvVhKhE5TvLMFKmzILsBpmTO6YtEW7cNo4Dyq3ryTRddI9USvVzfGGoL9Gqq2sW1K7kQDBZZL4qBnhxAu14H3G_3ZSE-xKRiSn7lwEkPuPXCeU68Xb1eq2GnCF4hsOTOtjGTxpzuIRn1yTvr_oTiWS_ZY2T44GINZPCRTnsu3zCaScflriXOZjvtrV4VQHL9KE_uJklZnKQQobcQEHWgn3eyHezY5USZczcLjvMaiGqm6UqpyjXKWCquqVTOM6jCns96ImkhAbKIH_y7kayYz-J94oy7_4QxNayKQvKSmfRU2uSh75Gzq3MHn3Ot6eYgf7yVNCprekPuTTYkyi2ra5GLHd8mcWuiPpCm10flkj6knRrchhxHv1Q2FSsipf9jLkPVjd0PMIT_GWFbQz4TdPI1VhHaGp1yPOEXWXdnCAuQa92fBAeLjZv3xFLyU-AxKuddtF0xo1wamTFcIvWdtTz06tEVVEOa1nokWBw6kBEyCoO0J3r-xOhbC9anfFpK8vtKpqtglbiAVMrDHygWiMJH2YPauCqYLj-3a7Y92vc5YQcHn0",
+   "pin": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbhnXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw"
+  },
+  {
+   "note": "version 2",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.BCUENPs3mcWaNdOab4XSrppDkGtNOAdMS5J1VvJE3RyK2IQO8Os59SKtnLHioJj6azKEVXSvwooAwzpSE9FJGA7EwqdZdoR-oFxGZnJ5kMRBWYhbI-xzcQpimcsmD79grhodUAqZpXYiOXSELSSj5uzU_NxDl5XvcAHB6gth4SVYsdNFxmU4frtlC5YFgTf71wJnKajyWQA-ffiCqTOZHl1of8QbNUiwjwf6FuwuqY57u7R7DLZymWGCWkh7DTeM3XQMO_u5M00lbuUzvzflu_ud5tHxmqqSkO633_6ruzlzObortYXpMenQd5J1qWJK743i0bNegJT9O-XO8kvtlhECzHRn-8xAVjGmeb5wqCTeKXwTdjKmjfXM_RZfH-w0EH--Yepj90l83qp_KTygOld3MiOA8DGo28AVRcEecMyvLIoyBWLC9X7Pl1hvedUlj08EwnJNZFLzR8Bsm0BFECJ1Byhh4D-YPH8lcTpV3Mo0q2uTzZ4ZnnUUwEqLSkcwnmzUnZtWBahkEWrWe_SbxTXqQWL__GsynM8LuF6CKJERlep0-tJD"
+  },
+  {
+   "note": "version as a fraction",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.-dlUFvgI_oa5tHLuUpq8IHMOvfyP3oFkVRzY_a_KZwh2SVhazhb9GhwKNaksWH-TxVJPwtjMbDeIePdF7w2U1Pg0JWrGEPsYYXrr3iih0ci4V9e2WM2bhEY1QI8Ae5Igh0nWXQSH6O9Qc-ZV4z09dd0SAb4Wi1M7aFnWPRFFXNmnxSIYBR75n-eSVv0KpIP0krCTMSEd2gU6uqZZ6NTxq6rgJu2HNE8eOa3mWZjgNgCeizk57O1_ueMWKa4RAQop3IWS-HsLHd5YNFEn_SjbO_-PxgpsaPss5tZamxoLJJz7uQzIinutx69joiinPU4SKhNhII4enV8hW2SaQVKwamfHfFFHf254aARiTKV2P98mtpj3lzY4LAW6MIcb5pEquxMWg5ghxGNL2kJbWdLO5d9oBjmbKa2kxF7N0pKzc6c_vLxHAm2oTy00NiXujO69LWBm6THjeQGSweWhPibBKw0oSVeAznnkBTltGoKBFH5UccWVrmBrN6EkMm0S-u3vGbW3y9UMy2suOHlB47lTNtf1rfQrC3ocqwbdNoQyvelpOfv6jaJDnFM"
+  },
+  {
+   "note": "version with an exponent",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.EZx1U1vax2dh0CEhGvZBhZEDD2D7hyAHBfIEslnoGBWeA-gVY5XOTQXw3QuPgmeS5XCHPOBwpw9omRfKyAQGg30kuLjt_HI-akNLhlZXnZwKXBUz_m4oPzwhafMHYz0wCJMlHrRD6OwKY0nTqRhgbFhjXo8ygf5t_4f0VzJpgzWASJWGGEnF9cOKPLnXM3DOrXIT3s3dq5_o_MaVwsBWTvtJ6kCrR571VgGxLwIpaszLb5SkKcTqw0DfHbw0YeuDtZuZ0_kMbAr5QbWGE6gnKRXM_LObmZ9PTxHeDxFFzTSZtTI0wsVoPhQSiRkKQqdwIPDxxSnM79wPPLv7aweE6AUU_UnT8zkr40Iu-8RIraT8b-joUxFG_V5NRRwEWjRitAjqtfROKSlKerCJ4_cGODW0UD5uFjqzy5_4wTrbWShjmEkgpY8ET-SPtMSCqUGSDF6KhgIXlYUPr7jhPfzqZxPmh7V2CdOa_pi_EoY496TvlxCEluV4ZwU3cY_57Z7Ukl6hsK07fUgkf5gLv-vCsBNTPj74cPuF76NudICI7omj_h44DTQFBRY"
+  },
+  {
+   "note": "version as a string",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.rFs16fi5XPlL3cWWYD0LAbLo7SRlYc6ZHBNRK02e2VowAUpj_IQGrjaqm2B79sWOluHhdwk4Z99FFTy5_5uCP9VAfUuVIO3Y7BpiucZftSgqIVGZGXQ26zDE3A3SKmcMAjmZ3ZnsoydHXlkfWKYkq_uSGDeD555v5rz9t7pf3sbDAJHWWZY0iRKWzz8KTr7V2FGCT8acSoGot_fk47BhaQ2rg6fBIdjDkvCU69ZFA7Sh5n_QP7PMo6b1ctU31hhWelqrGGR0N_unnTYAcq6FXqnkbF-2qNnUYnn0ERHBOy41pbu4ZmkQgfwwlOyu9HQ1PL1VeNsMjreBmSTA2JSkvZQBMkVURpX-Uv3ZkisZkKmAaIyaMOswbINdmWmSkspqRyOgb6XffHf0uiPj8kAf1dSKz97OptKNqKQWoyys0_xoKonUj1his2CaeQzeEEniTCpTZIXOB4mfuuextLP7pvQpN-2lS4Tz_E1QHkpBbaYeGoNoOp3vjGpXjZyvO1IaWzon3zZfW6Iuyhk2PysCjOp5DsD9GEcKH7w--HO4nbnl2JQ_S_tWZrM"
+  },
+  {
+   "note": "version as true",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.w82Fc2OjSj2JybEPWTDFqGcD2h9TY-qWovTkDnvUphysqYuWCIBpKhAZaGCZ1bHGrRfWe95kkYOcNphMpD_q-nv_ygwIrB030u_JVoHeVr8x_8KChq1g-Pu3-gn8mwxApKKsFVa0R0mGY4W4aNri3tU1ElqzilQAu-PjoZ4sUPpNKrKt4Mvnzk5QYYIC5REVpE63UetH8Ov_gVEJr7RavMNxRctCDEQhG97sfW-pbvvcHiIMknLu1Wt1yetqhRtKnzJsEE5-wYl5gNWggddt1KVzgoBtUcH4Yyl0WF33cEW21RMtMnV5rQkxqreCZfZIcY-O1B-5ZrHByCTFcQKQS3QXn8tZPAs8lfav4E6ur6CkMl_CoQUAJpS9ejruFpDDJmyp7ohwjC4N0_kHuFA7ZFl6ay76OAw05dNsqVo65Tpu3Z0nwqwM7cawXOT6nc_JddOHPnIbQq5qE01dBFS8t9pjunbB9Ynu6H3vlCq7f-Gk3Yh85BTJqdPjoINWdoNRh-_62w9E4NR-DRkU3cpL0NkSTcRjG5ehSEY5M0yzg5Hyh5N0qEkMstzO"
+  },
+  {
+   "note": "null version",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.F2nrLIx_cNwAYXDUAd7IJh5BLBmO4HmwdlP5t1T-qyA1IuRi7olwkWtWthp7cqjJSWNL2199bLf0981xMYtlTsUo8Y_f2zNMQpsNjSnjHyGwZxDGxgo5-DeYUDby40Nr1yJdcMHhYqmvyJS9Hq0T-6bp0uHGwbSeKtPUSiLx0d6i-TJYKsrCEmxXSNZMmK5SQEowlHbNo-eq6zcPbueiMfnKYzPtBBxCfO3BtdPk3EfbLa4uME-OFc7AJmVlsZZOX2Wu5GQKGBK7VoI-0VDTIiW7ai2fIWJWyyoSyhracUo8SzX82vitxqdTYecHmguFnFi1sXaumFsJTVunvoE0ZfvkF_H97srQaUtFf8L8jIpsK1kBvPKOWS8u9fIPEqfw4SiDJLSRUncB5IwHo0KunE_VCYoIo8bjb7viEH3mGLn2s_tLYgvG4YJM6azJL3MFhJ2Clpv6CG28bL_qKDPkVuqo7yW4C-80OXaYMXfBeRtJ2eRFZ27iaO_zKmwrcNZIjdqCReR-FtMXs767SVhMZ_pVsIN_JGuVNVKI50mUYZNWXAPQDSleZ3ow"
+  },
+  {
+   "note": "duplicate version",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.PsUUuoqkFwwB_JPyKD3LVVAJ21R24_1Uqp-Il17Pc15xa05nDy62u3oGicDvfE4aJTQwMxCJodj9d8p6AZJWC1H1QxfcD4F71iLijUkYgXCf5G3utwj5gTTv93llaYSybOxv5OX93uLdFPqu4EsssylPFIMD8MUId8WxbP-z571Ixkl8YGHkbipnBx9DhdBlqo8s399DgVOtY4Ymr0y6-Zt0KFKfGG-6NT6GwDnGrKizl-gC7NxPWQp_igAh62Qs3Qy0JzCH74uNYqEFAof3BfsB_vC2CXGRum1bUM4DFgGPJsvnY-8xr0dt8P-s-0zJFP13VaDMXPVrBQYZSOEzQHLb4wvibqBWsy29I9xa5m4I7LiPDfn1sNQbDR0INyLrINSS5ukoAv9yVcS3JRF7wNWSQk-mDkUVvYd8Wqy0ei1wZAfHNmh8N4MicSmOdOtz61r2g-x5goBLAOjl6Pc73iJcRDNMn0Pit4ASVdqUWuiseFzfOUAhGHohpclF3-hp9y4SyVyVU71FzniB05M4n1zNjVQrq-sNnWQvaiER239bSOGI43MCmQdm82P-"
+  },
+  {
+   "note": "missing version",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.OdovBVRLQQQS0IMr8oY5bX9mS008KcCgQUutMUV20iJlBHYNMXPE1G9v-y0dlC-pbbOTEtxNaqCHoTd4g7OmhMT5mqV8E8xrZvKXTybn4l-KJOj76hZnRD7ibFFNPjcb2P1Oy9zcke7Q59MNolTAuWHDbbIr3kvwRAAhiX1AfS6KHkXtWHyukqrT16jdvHzAtiWBuCu5dofkOSEa1B_OMh2jv5fIo2dU0KggOnarD2BcIr3ic0v1En1Ir3jwAjsM2HAB-RAeU_ZhaiGr6VRRUyfMolrwldPuKaltKQQkdT76fCB-q4K-F3jBmpbKcNBfg2CgXYJkeZe-ZxAvQ8b-gSu3KoRkhY4tlepvPE-UOE-0AmlrJGWd3XrrKwkGV3Z1AC3RvxR6mjyZOa1d6uDc6J79oHXVdzlZH7nSTpoFp6hrvB_BKwbEFKblNbdjuScbBfuxDVzyTRodv8stPQ0EiEREGohQk9GdGgRADtpb_JfXfY29r6jmECqOdBjd-qg9MXYHMhCD1zp02R0yK757VnIWiWRfMQ1JWDapthC9j6Pw"
+  },
+  {
+   "note": "unknown member",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.xxpLO9qtX7CUj8sXVE_gkShiUM7m3rvg2itrRKLU_T9A3WYJQfTA3T5zMV63rfLZGjT3wcxDty6bCzJud-cAih687P7qnsiKanoPrhz3DY4DSRIl7WMTSXP_aZq4kxmZ9URx-mHuUHuXwK3zH4OIxtDYemJdyoz5GHuISXm2saQ3D4TPR73XlCv9RepSj9QPEg9dKEHHD75lEllU0owjF0Y3t-tWpRqm4dQMuFIZvFMlhXRVFVGfKBBSGAZ5No2RhdUty3G9CEEkeUy6Lzsrs7NteyGRlXDMgKBD0_e-tN8arUAR9r8A13kpejS7lbiIJekVymIaEGeam45LMpd550rfaLz_AOjQdO0aRJdqrWhNepBBezdJR4b3Lk3EvUdIY29BlyFLDnHYPqDXuILvw4HZz2OMpvrXVNw-YCmpDy_KbzOPY4h62vKSlsbVQoDnhNFqb0wAj8xY2mMU9l98gywcSBQDh2K8hbeEKPTnNAXkKN9nvP1rNe2JCh6Wg74sCw1-z-v7wyFc3bXaVhAGqWW-P29yF2OpsrOz-kJBv_iviyxbXv9pvPm-F8qYKGLZBxbrRA"
+  },
+  {
+   "note": "null offer_id from another profile",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.MuE_Zq38x1L929a2hD5RpWzym_wx0LFRhRfQdmlnumdY8YMr_Qm8rl03HTXMO7ekSC9SKlletJpx4IpcoOCqvOwMeVgs3pT5T0j4WNYRydzSND373LBkc8dGgq2ZEYLDfh5mOLgTV4QMJUoWjT_WlNmVBzfhWxrqrZIFzpRMsN7xICHYT7_qcXBGHnnBN-eMMCViIS-6YDqs6M6qkx-uEZEPQrVFazhrleE083Y2pk12Xa5aYZwas-fbk-ygifWgFoOYUn324_CMWpDG2dVKQNDlYMsVQellXKmLBoRtUfnw5G0t6oI3QotNX-FwTaRvIePakgjysWkurNS7tvT5q_zqOHigIgqNIDqifVINMOHDGYBEOeJDJ76NfiAECmT7e99LUjglYLHPxjYt11Tcjt6JigMjCJQ6yiwU3Bd6HVcD_Iw7W6ETF84VwlojIL34DAAROduZ23yGMXeD0iBeiUsRll2ftgmg8_SvpuudkndpDfxgWMCoSYyBKSAXchdUSlr2MtxjRBnZcED0rNOjeC_OYRHbY2ddafzlrpaE8xN9XHbpUKdjLi-2Yhz6DXSwpNxACk4a6g"
+  },
+  {
+   "note": "capitalized member",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.7mZLt9wx1dPZDYp4k3rtlPoIH-pHh8KLWVgEljLgHlNpqAx4aln9uTgruhfcVptpUZ8QNoetklalI9S4lBLPM_RpdI9mUCuesuduJZEc6IxWrQxlwC6t3DJuTnLieT857XuA3nc9Z5mBnQP-IKctCadWEVBi-NHTROJDTnND0LP7Ogm9z7XaLIikvzAOu2x6e6OoKkcFJk7vUmcH3HcTEVhzwShADP2tpBHotz79nqG8PXSIFP4VHD7rBddZpaQ4yldSFLPG3IHbhWyhPNp-OWMCwoOrQEljht7THeMG_NYGo7EnlVIp8hBtHSY0lp8EwnFiX1jO5NU-dm1lV9ybqmuG8_lGTexWeywbsMPnR9wV0MzPgTPy4QisRtXkvEg8fKWDcjgG2CwOHxV2Zk4AF74SwWKR_h0JzoDuVLCLhhUvQnAXRaXExdVKqiL9a7f24qR_s-DxQIg-lo4VP7AgP-XP6ode16dek7qmpeahaBz2bCBm9LnPg8lM2XWR7ceIDSCYnp2bNoDDV5fgVL8zf_wQmSDb7NjriUlweuizUOPgPkmauy_u"
+  },
+  {
+   "note": "uppercase id",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.GafQjSUbyWO2rIEzEgf0esfimg2YAb2MWGfbKrp40mlg5boOxlSiZGe89Ezro01lgXhBhSRnbTkIlniK6E9YwFzKNzKQW9Ti2G4gj6lvQTwVpngsqveAkRJCRnvnNHH6P9JQTUG0c7TJagFL3NPpT3MeiP7jIADSGSBra12amyB6VTgp_SX-x-MZJ1EQKEeTsbsvOKT25kIv3RtQOzIiSB70B978NdD-Gg4BAB92W-9JsY6MfoSfYgwJMTCHcs5R4CPww017VHz0FncR_Mz-FqrOTJHpyAmHT0ngIuJbHZ8Yl_7Gg6q0ZZptsMgJvEnNwshfF-IG4OWL8xsey-3bmdzbLrQRHGSfZNzzVPUpVbCJF_wSf2UVMryJjjltqvY4lFneghl5CT26aBt2jjkY1ZvtmPI6xKeApEYtLr4oYZaZoVS2nCyTfB5L4k8CmGhHUa46RYPejf3GgzYnRo3c9VdKYly3sFvmQQLcjaUeF-GPu5ckSZTiw20ANhQ5tV4sAvsxIORgI74qlwHjBvF3Z3qvqBiYOCduapd9U2xPxjG8uKR6xx9n"
+  },
+  {
+   "note": "short id",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.9b8abzMS6iiGnCFAt9shqR-wxkZpSSYwX59iHkEMxkXpEvmIjbOrsEOWUSEkNruPpZqFU0L2N1S0dbbV8xIOqk-d26kJSjre1W1H-Kj2m1_kn2CUz3FYG8rvrf8zTv0kJlocjsWhaT-xgE_t3ze9P3ioN2wqWhdpbeswWDA08MHEUmEBJ4TdupHkoy_bWNQkQvMCc7hovHsRxnSKHHEd_7PQY6RJouotRJTZr5Wxo8-9PdTarKRKctyIrXwusJnqnLJw60RNhga7jvBftou2_2btnTM-LmlVjPLuInwZ1nbKnD_LNyHohFWssO5HEPNx4gfu3dwGfCVXE5p9H3mG4awX0RixKI_26eDp6bW1EMZlJEkTCWb7BN-Wtim_VF0rpckX8z8G6OwJdzRUUgzldZTdvu3HUingl7jFstXEqbf7lirh6AV-GOlgoEprvsWyRl0O__2fPA3bsM-Ix9FkUA8Ck2TiYAjqpNOh38X7joI-ceXryruA3x7pkufISZ6sRH5MQcuTRTPcNuQquPHn4vYd5DLbA8t-IiylwNqowEzoGCeOOA"
+  },
+  {
+   "note": "null id",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.HB1TheXwBY2y2vbpwqMi-zSPjwK3D2NGGTPWuRa29ysX7CF1Tk2jH7kSdZR1r_lg_MYhX8MEerAjMrJv6IP4npKTsKqqH2eAzMeqLdE3uyh3Ehzr-yrFvI28JKUetJTcCaTbXZXp9dUIkLrIDwoXxxOt_vtO9K9Hri3WvrMsvuqGqDHvh8b8WYrVp8aCWhwWMJ7er6VRYDC4U6dwhJk7u6tRcIkgv565n1zmU278WH4Jyr7QG3YXfEQpmWvVGzfTGnau8TPX799b3cojjv23Z2DJeDPpngpHkgTfngNWqbCZyk7RcQ8G3FRQIblMd2VKqXKf_I0UG1HEuQ_mKn8il1KOW-wxoWmISJlqofueA5ktgT1250abSM_w5qVICkX1LgylSfR7eEu8foK474UoeCdfy8Fg5IIVpbaaqnRpGAAAlW4UEmJL6jaRVGFXMLCtLHIBGZ0vh-Uu1dEAOX2I20Y_fRj1E6SskUwVAP_C8zVk3dsGfNU-EH7AKZxdIUpeS4yOIEABZpO8"
+  },
+  {
+   "note": "zero created",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.yRJuzqsnPxOvpofUyobifWzG9dSHv11nWLnXdeRnHSyQ8ecAHkWrxFlCW5zYOaXIY560zxGzHb1XYoK6dwoT59pXAQ4SPaJlnW1GgrHWLHtx8Mwt630C2EnWVVPgRnaSR3nKGG5iCZdYZzEieNbifQGit_ycw74whlEQoyonE3gsV4p7nAXVAF50dVV_lEymuGtocc2nNQA0266Gy4-ImRQOw-522VrWlSvvR5IeQ3lBYJlikZPmN4cfqsYjOZrlQk_Mv8cSYViBKRrFSViyUTbQAPBn7vBdMCpfccpERIAbI-zrm73mnLav6yKIuflWp4uG4O0S2nHr_XGcCHt0VdTGzg3sOmxrA2lhieBrzXrn9gyCbic1Wt43j6kPCPDxSQis3A3ut3Uay1_XzkXCtMkMb-NQzsckngbEFU3N9i5q5I4B8vAVL5IkWZxQG_qSPHRpQqCHMJ-VwkEl2_eSdo0NeXU51CccTbgN0ey9XTFbOiDtdF5XezAjknPZJUsyYVbqBTFieN-6qF1UOVTgzZo0dt7riLAoDndfadh6"
+  },
+  {
+   "note": "negative created",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.z1qjApKvtnQ7SJOIfwtjciQkD82ettRXYAasWgqWSzhbLy_sTKvhEV08Up7o86pLjtIG4npIwIU_Bn33OL9dqe3CvSGNT4u7slZWq_kZkgZSbEXP-xoZed-MsKJkCl_W-B6Ir9x7HtesIWCj79SG8T2rYfTQYQV_6D_V0KE8Y01GsE4tu5x5ksQrRYYDDHFOLBfBkmBf0bQD8iwrTjx_wudtaaDJ-OzzgOB6ha1FSg8FtgclG7pAn9ToJ3twF0ObheDSwiRwUi8Gpc2QpRBNWjgp8MMUhe4Y8h2J6blnvkwHFPRyCLEwWgZGUlJ3Z-rpc-WuL6P9tpEpgmFu6Pc5JRacUwvdPXYbSziAMXZ_K-eof9LmuGMquTbpuasLT3JZ5Ktk650ODutHtMxc9XExB20ecITnsW4wa7GiUez857ENf2e-1jXjlB7XEuAImRcMPdZm5zQ6gcfbl7mZrLvJepkPm-s-wedDWgQmXT648gJST0suJOMTHxiOEXQdvME_XeBTlxlNnrEQHF_qQxEXcEUwX-47PE971pW6bQFl9Q"
+  },
+  {
+   "note": "created as negative zero",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.s1NTCXBlFRQ3kt1G50XiaGe7IsdxTvhjRZ-G5GxRhFS3CLJl6VHSGNSRzuy-RraXUqDZEO56QmIgp5jOGawN7NKnNeghW5i2ZsyhUrwITYp5b4YUUYdYZYv-PSj_zHftNUcSkCfUKGO2XKUkXWt15MAPoVqpDiDa1Ow9lYPngKCLZMelPWIRlmoL1SuoFztPK7NNl0VpovWS_BEwW9qBXL0PdoYucncRZva83xYxyxDlO5UFJv-5Si13La8r2B9LUKMsxLgj3HJa8Kyy9_MTPi8nXYaSKbyDIZIz2OAPa3ia4NsiPhDXuvWP6Z37x-TKDF8J3Y_r8AXtp5xxzXIYM4FdUrrv5LeUNqpjRgJoPRvRWs9yu7X9BIHLwceR68-1lbApC84wULnBGzeR8-xKg0sD2XieoUvC30uglsgPzcXad4_l7Y1HeKDWh0plVULjVYxuUE5dj3Nz1nvY-OR1oqoDfB70YOpbgnH60MRRuGEgFY08nLyCigyNWJxVhQSXSzSGIuTjWQA-Wtvn-hJ9e_wQmt_TlZ8prh647VEn_Q"
+  },
+  {
+   "note": "created as a fraction",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.U7plLXJUC_CFcllEB-sprPaB1EIFm2K7hvXSqLM0XEeyBl-iNceNHOHL5tLnVpJr0FE7mQzgKZcRvtgi7aNMLrczvzQLCLI4jq8fzsiF-VkFBc5dl9_IDeuiAJ6TRqfsoabI0bIcGUX8MDxfn989ksZ3uQELs5iBGNWz3mm5aZzn_ArKXvzGU3tzszeKM74D6xCxfc_nK-hPIXF0D0BHqwvQTPePzLZGCUGSje57Wgal4Rztn1runTC-lgvvbv22la2aGs0Ltqfn_iLNuXM6WLudM5YSm_TxQUDH-yxGsEJeokNcmrHZlvTyYC9ciAst_JEEGcb-4Oasau-O6r2iPKrDxlQekxpIAlcfhx36gfHULFEEv-HMdhJzLF0vV7ToEUE5iIyui5E_4PLqpFCjsFtKBwmAknL1p7FoCt5y9mW1ACS-yIPgiAKS3aFP3VkX7AnX7yolOoQYO1-SakAL5GMbfJ1wXTB4QpDJS4cCDvF6BPxmEZEmI7KlpiIUcMviXeqQal-dhXJGhWRGb2wGgXJa0_QbkoAaHQ2MRsO0C2VX9rL57Yj8bzA"
+  },
+  {
+   "note": "created as a string",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.DUXaWr7UUtXUqMUjVPMCXYOOcUg-9K1i09gTKxgLvWWsVmj1hN38E_SjyqyVVJhCHQ-uxV0qZRa80M9HsQ0ed7guRpJ_I9STdePqgAr9B95itgyQkd2Z8Rnre-_7jioR4AMReZkYU-rZH4BwC-_NCDugEP2VyFcSmEVhR962974iaKN1qV47LVK_qH7OQ0uZ_v4Tu-DIhZc6F3M92O6twM8DSn9HBLjSSKsVkiGYZYGYQNti41MGmwTFlDFGh4EJ1cFXNYMSuST2k3KJIPpyD720Qe170NVAW6wZSJ8w-MsVh_9FAaADIVsFTR6mlqCkslqtIIG3o09KsaX0vGyfcrsl51z_8OakCCSFN_ARsgsLNxKB5OZslN2Zf7p79luD8ZXlBofZBdCiPmfTt090Do_HtyEuVwe3v1aRDpIuvGhyMVTh0qP3oC0Rkmzna31hfGX1XamfJzoIPils43Qzoqy3_zx7isvIoSF7RctxwIXp8GTTY-cvVl__kR-xe6mEZWci4hPlvYsxGhZnIRDFx-h26HENcCIm2ogn1jtp96Fc7APYHQeW6KY"
+  },
+  {
+   "note": "expires equals created",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.UxJZhKKE7QTstKYl4tll2UhqqjPeczogA8UnRSnlYkSl8TdcTRrygdiVlasI8M5vremuYA3HgoGn6Fb5WgVLKdPtamrQT2sj3-mzGVrgfAchr9xRq-f9qmDOHe-21Z50lUys7e6ZXqoITwpEUoha4_ICMYsPqC_7OOc-3D1nODNNhS2p87h2soS0L6dZY5RFQ1W9yOj-F7JH6cXeOBmBXHv2kD29RwczabwEm5XQGblBqzIeYzt8pC4rZ1buMEHeDPWHREZoUrkmJpURA2tUmADWng_7uciAbPC7S2wKlPuvJrdFqp4e53EC9yHRwE-EFRYlYcfNU1dHhlYIa3RtBKWacA3GxvWC9m2Etkpmwo0bAEL0rQqXWPo5codiMJFerzAsAU3twT1Ki7EE_kBnujNLHLXEq5ibPn0Js3g1cJuLteukSvHxG1v42oNqELooRSh4tTvQi9wfLlsrkbjpWxdw0EOiImWEVbTe4qZd1MvXp2CYnQPFsLHsSo2mLOLBLaeUEElgw7DH3W5rAEug62Qeh7IbML30ATZhDSH3VaFUfOlZ_HYL"
+  },
+  {
+   "note": "expires before created",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.CCaYw2rote9Fz-Wqzl6ub228UFrdlT2u1a7lqCaBwzaamp7RYiprXdlM7jgJV8JXBc7J3LbI6VxvLCZLNe1DjpluxCIg8iLp1E60kCAdDranCBGN-1S2GcMUxm5rb4cMUZxI7GeNul8pjSZ2tC-nscWaCDBP_yxKRpDWA-cOQMUe3ErmixCtfzrq3uNokDLXgtDSamUcwfUstJnO0tvjNkZGunotim4nv2Osp_ZQSty9xaDBGYc_57si3jRm7TGS-XqHOOmSWBPKqrVpkGJBSdBOGPzVHZdNp1B6b8kELMh8wcXmNbry0nLd01cutBnfkMWxX1DpFtrg_hsMvMNZBPLDkXS3qD40QEoTtZnNNz5Q-wq5tSvlqdQm-_BQkaH1k1y1PfwkrrlI81QsCE73ZSGXhmeYfxuPMJbjB-o0zNgY85ss7BJZfE-ruPQUlvstxassUUfcRSnsTPQAe5YjEKRmeDLnrmHOtFw8gb6r4gIShqiGwiYO8HRw-B9UEDJtPqP3yRph3Tp3Cv1MKtnGaiPpEzcVL2-Kwy8CnOdK1ZW0zUK121Bt"
+  },
+  {
+   "note": "lifetime one second too long",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.X1J-aqGvh47Joc6fXMiuye1KYp_3uruq97vJy3pRVgJpkG7hoxatvqMqjsliXGKwmuOhs-LdEZkP1wvtr5StAlOrSO4ade8Qjw0fjdeviGwsj6DcSsk3Lh6JXweBtCWtNwHWWturHFC4W9DWchuZCCixVscCGh4f0WRs2PG_30U9d4qDoBIfjBoq_UnK2reO_GpPTdvJvRaCJ31MSMsq2Vv2ylyOUWvh-9rvqkVwP0MlnzC5eI86wGyeQiZrnaszwN3fMto6IkdA7pQJfewYxuLWdpACowzb9IJjOMDIqbW8vRRSnKvyo4S_1g954VbrZ0mKgat_A36-J_1p65BHlNDOvqYqWE8x7UKJRE6N9fBTa5kCV7PV6GDjfBoK3hUFeoSmdEoN_wZU1pnFZF1MO8BkOzPq1HEeimH5B64t8fOI-FmdMx1mpW2WWmcUciJLsJTuBbx9pU30qfHpGmfbZifPSUBLHWVoIqR1y1E2l91M1h9VkoKad6rgCG6t8Ry3hBHAJ0Du7VFB4xNqqpVgF-xvb_R_iC4WGvTQN6jjqOg47n4R0ZHW"
+  },
+  {
+   "note": "expires beyond 64 bits",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.baYvwZkCsAeEp1Sn-WJM_fvdkt8YY3TeVmzJ109OxTU9vmOqn8wGNCygdw5ONp0YqThPuErk-IZbXTJIYDgVNytyJmu6XCvv0y6S_Uzuf9XUx4MZ7Sn_CvG29LPmqVLyAk5lR-AI6xGfoPK7-WOldKPo8McuZo6PaI-dOr2jX7_3crSPmIuSW-LdbOyz2nzQ6zpnUI3QxIdZoxlYVzqI0em8Ggdt7KlqyIwgw8cpDge2wPw0QHKGJc8U-ELNnxoDAT-FbfoFvmRhwU0Hu5cwGfk29DSKIAEZSQOX5PRuIPsH9i5WwJa43w5ftQC8m7X0D5JyFKaYYJVKaijP_yfEeOi9mxzf46hKlgRcdh0oLMH-QSHg1L6vJA7nk2Ckk_OfMr2KWAbT3nkDuhJSnpm8Wm6oYV-sP5kj8xwuCO6NHvyQvP5pk62S_8BueYAsCC40BKcMrM3LdmLVizFDmuoNW1utyrsLB00Z1o1jP9Fu2jTL0vVoOAQR0TRKEWqcUWkryMCU0B97ElJPUYSeC_tTPzSzPArQMjdZmGz9txHI8fLqEtT4_48LOs_FfOtextEuCQ"
+  },
+  {
+   "note": "created near the largest 64-bit integer",
+   "now": 1700000001,
+   "result": "future",
+   "packet": "mp1.axkJ7ytm3UlZpkjqNImk-FSiQpQrNKu9Jg_mKQzpUlm7LJdgUlImTKVXk6hymfInU_yrN2B62u9wRzawwhluemiFN11CF-Xy6MArcUZOyktbD0Q0O53gP5PrwQvO_chpH0nGA4xX7sIg9J8ZHjf9InP0276Z4j8T1TYDtz3DUaLQ4uS7HhhXOzRKByAm8NqSvDxwCF5Sy7z_jtM7HpG4jf2Z-FdaM53oBpwtjBeyLYywg3E_6Q5oRZfSKar59rQgTBak9X85w-CS2pHyexMgcb0yU5wPrU5ZI3JdpfQGnqYki0n-YxthID7j2O7Mk_eIhZoOcOLmx63Z8-8Ex6ayI0qM7ob3k43_7PfMSruQs5LJrElZ6qC6UsvwObTsRw2EhndBCnVPgORIxGrFhLhvXS7ZFeKqd3FYCjKiR30KJlJS0T1KYHybhksGrzEashTs5gphL28jv8Je4RmEU2Is-qJT21RK6-36Co_cFeTGVKbnM6kmyEOQZbjD29GVCjn-fZ17yS_s7su9fnuwxa8nPFeZFYyAhDFUrV68zI0Di-EDrsJ0NrOrPwvWLyjtc7fGBEohhrQQIKuY"
+  },
+  {
+   "note": "created beyond 63 bits",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.LuyHZhz7jlbSwHPLlAs47YuT_y0XRw8kJ-Qd5nHsDRtYpCwH4bmdV9qVJPoS00p9Ug5uAp_mecz6QWaVGR2a6tv3PYrobr_N2iFx_-i49aTJdgmhDXKmwuyt7kjQDLUYNYY2_87mE96XyEuWx8FLf5g7BPuX6E2shzU6aGapvu9pRElzjWAvjBQKwIWkB1P5n8Q50E9SU5Jjowa7d5OrN-y_NW7qEdAVKRx7gPPX8WQmaTwhBq3TK2w5D4qGaVprxpzsV7ZY2DBK6o9fFYuAgzPfWgu3OAi02B-mmcA-2NwFzkfIQvBd5rlYKRUl16PxVcbsYuJ48hhEUKu4bbBqpGWOWaR9eQ_kZjqDc6FQnXb_jp9DjAaWLH3dow02YRJ7ctSZUPftRK9cMKBRiHq_nDTOb8eLAT06kQyD7wE45VMWsvlTIAMu7QutTjeNFMZmr7U_NBLubiBFsjQKPDIGYyJhMOfd99hVRNq_yaKRE87hLmrj2cgI0dDTHiLqDbw63iKagKyl3v1IMt_oe7BIFXCqR3mutBWH9u9LhiW1Kj3j3wbbzIj17RnIt2CRslmpWSt2adJBohfa"
+  },
+  {
+   "note": "missing body",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.W1MNZKxRVMPQuRsW-U0HJtU34sDJPQZuj6mgeQYHulZnrqHcwsfMiIFdYp7xjKd4LEXfVksvhbmVyVNufmkk7_ca9mMUiDnjtUg1shwKBXG4ooI_gDH03_3Va-dZZEO-c3hrZ7S-_lvlzLdphELWPMGYt56zuuzVf0R3LDNQeev3E80OZy6O4bmFzMvb8z5zph58FyKT7F27mk-CqfN4UteIh2jjWuacZYPPwGq_0MAgC0i9OjjZMS4XWXUu9GCTHqljXJJgxsMRfLZRxvS2SUhNNued0ih52RMoya4FmMbXWCDl3a1U1TqOMEhMptUZH1Dfbc0n1OjE7PDkNJrl-CXzzz-5jvbSJFNZLuF3htO68kQyGm1MCTQKvpX8BFyAfdH4NSCOwtkB6BrUrzy1leGs_C1VjBjT48PrxmCnLyIteTN0gM2tvjOTHUIoS-WQUovdpdgTt82my0h46HOMKB9zuM7SQX1vfMRCwzRbUc0kXNIDC749R2Dlq8b_EbZ5UUGxHaxGLXDZ52f-mHpY"
+  },
+  {
+   "note": "null body",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.WjyRqN864-ZhjJf3rieq0r3Qf8d04oRXrFU0Qa2KKiL7x-rHRaZ-_98rdPfV0KwCrsYgX6Fk-YUQSVNyj1RQjPgmA7hEwuowhLQmazd4MNz_STCla1x49YpuZQbiw93yoM-DlM6UnPaBgMlAW3Tlop5cm0kbEnyZb8p9PfZzegziyVmg7T0B1YvUl2X81VMjx78-3DO45Ri8kmowbWsIfEF5u8uH0dUuqdZI0jTSBR3g2uhA97SLtbDZ-YzWkVwlTt_J8C5UfcV1llpQRZayyXRnd6FnJXYO5_mq2FtuehhUp_rrTxZQLt5kQHAh-l92og75EBg3ELixDlSS0g0X_5LdbLgObk8dp7xhmxpwHjrLOUXwd1jIlo4pMdpAcutXbmBzaYu1DOHRnE-f6akRry0-REm7EI32odU8AyOHkg4LfHFbQhF-tvkSZyGe7gx4gz8Pv15Ba-469608pHYF0iH5D3AlD1Mz4HhqBaN9O4Q421K9OdlCvRNs8Mz5NOVNQuyJSHdpShPy0s02uJ5phZbxK5opb7svhFzL"
+  },
+  {
+   "note": "body of whitespace text",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.YfA1bJUFQUCYWHX366iXbWqI3A7fvTNAsXwatoR4AzG_EXm5tZzmNz-WIPjX8VA2mMjGayKMTZDTTUMImFIxtZLO4SXQ51F-v3cRv8JGufOCRoKf3AVtNTobDELBW7EC1jwPR545Q5on2p0cB1FZlGUs1PvR-hDaezrPcJh_AabAly1H6ElIJUXuZ7UgseB7z_PK7Nll4Lk2dJB_pyzm09oc7kIOn-puKH_QHn6jugs1gsDbQ-QlTAF8fvpHswx-2Oj7IudcYyBv7yZOTizNzmxC6R6AopjTlkdR2zbgxxWxuX1RYYSainDLeGAuCw285TeXJSp4uTY4evs9xLV5lccJiUUfHy2uawzR6h5h1d3L5y4q_8_J4rQ8G4XCwDh4PCfM02uEdsPsdjk2lgMXsUpTddi6od7A2ucAb03Eas8Z9dgTNzTnE6hpxhn6LKEG5XMNXTsFh0mGGo4mH5xwoq80XZidq0yprxzaR-vrSMzCkNskO9mn22MY4bsgBmdQyb9CvSFBuBRVGP55-WRC025qHyDLGl6S7tnayxvLTjnsjAw"
+  },
+  {
+   "note": "body with an unknown member",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.FiVM05Uvj8-BAcT_96m_25EtRltMmLbHmTBr-p1cfX4zcWxulTohlD4plQu6pXmsbAuE_Xym9zzicK48miivMlRFrjdE4ctTSqIp6LR2T4cm5-2SoN46t4KuMBpm0mUg01yP8ajAHHCSduwfv9NYmigFSAbnKR6NeLNaf6BdvomKNe2_6MQGVjpVn73Qt0eCsr8dMgcCb-t28r46akEeqk9zNx5vOb6k56g0dqMvbp-uuvLJgJvGxWvzgdHu2wcgfdMXmw85ysLvEY_37tniHSB8EKBbTA2qIIQmMQGzwZwqOWjk6SSK0R-XTiJiqYw8OwwtOGFPamx3xmdlhwT_KGniNaTGOJCggwEKJFlZFshpRie_ELa3B_i4gB2d4IGzvfZi4D9xJ9Bbz432ALHgGL3OSrzcRF18TljlqfXa4chgjmYPQg3Fbub4c-PCg0Wk64PZiuhYKRkBuNgdp0kcbDhkrPd2IKFRk6Zl0mN22_Ujxgy2HX16qZmzkvweNQDY7rkIoVLCHDKoIYdJTDOqrQ18f3t1aJKkPWMgH7iCToA8eEPwaV1yXnb_QudzJO_Iq0glOkE"
+  },
+  {
+   "note": "body with a bad tensor",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.BWGvFPsdWXVIquI4LEqfoUCY4A4zGhbo4NLgelOYdXcR9NK2yYkAeoeRbvrYTX5dufJKk6pemdO_6FyiTexAKD4eZWPAeafMIWgG6w9GdGayLePcrM0BQ-3Ahcp2J1e5BfpwXykthNFFAEEGwS3XT52ygR94k3PLCwYxzsv6ig2IA8lcbTSbKfD_ML2yS0mP07UWvZw12wUMoTovbSTVXwMc3fjY8_3nXKS-kJ2gA52ZryIXcm4Nls505R7xSmGFMKpthjXcLDswriiFeZ0n88EqLdf5TIFB92YU8kgk2CFf0M2lxFLL3XqmCKADo1YW_CuL4nsG2twJcmCbjYko2Hmy3UkwUI6-jHtN5xw5NDlib9rxTEMjUJ6LSGy9oba1eGQwDF2HmuakcGbWy7VKzmL9_WmbzNQojCME-52JzpLoZzQ3-XJmX2nUBxZMm0TK3rGiHrlvr0ejsWB5OIwweBKUNEqzlJcT_S5OMElP2CnJ2WEE4OE01G7C8mtDUDOJ2iGmEfbSQhKOEvKryoZFAbDcn3Ia-vyPkVymu4ZVYeGSjCy0LMDcjKtUhNuKH90FArdIYgEeHPlMJk42hrErcIJdOY3khodaowkv7WlMYxDcrgHp2KIa1YZ1hod4-01r4WZSIbQFOVWLQzvI7fjpgshF5wzOQSQlOUbzaPKeryueKHO2NVwL-Og6BQ1hiVve"
+  },
+  {
+   "note": "second value after the message",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.h-3ix_qshnsfYR9XpDCX2JOdomqAgS2Ze0JQTTyx-znhRODDN5D19gAHSGOsO_Xrp1TQvOHj_gqd8eDWiq9ev50SXH1s2cimX97o_zmLpDZHl2BBBkcD4CrUvN4wF1Zjo5UJqJs3v8wyz0-yIbh_YIoQQUTaseLqHj_VaMpa2sOqVRRqjIm78l9jwExd-5SUtCFpoITIQ1XwpA9fK__JEdfochCi5PeLl95iiHO1RfVib0PXZnsRb_fXjDRCSuWG_W_9RjuahqfyedJZlivS_3NP3sxaEfBYWqfs6ikOYjaAm6tUHvgb9rFgioZcQZCkP4PFVy1kAPDAV6MViDLLGt3Mwx7-cxKujhQj3dbHw3rAF-0790U0jKGOu_seAsRUjrmRQH22kQpY6k3FY0o9eUW1t-EHBm6rHZ1XSp46jBspEWOWHfx5kKzPp1CYZfy1lELcCMBRzBkRJkGeYRyCJJDL0KaLqAHH15QrMtbz8DofFg6FdRt0-LHQspunVLoINJiPk8Fhec7LaX1vYwXAwgx3LzsLVFWsft6ZvvSzlPt1xjufqnzZ4_4"
+  },
+  {
+   "note": "trailing text",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.AZfLBiFo3i1OFeKcO1bEZpPO6rQjbVMqLZhxUtcpI0z5SmczJ6iy4O-8WS0FP07WyoGzyA05VDo31wWlq45hA5uezi5qp1Jb-bkrhbxw5PNfot8vR1GygijNoUvQKFKGjmgz-9dDCaB2uEkL0LkCcZs-joxr8v8Vwl3_DoJyeGVy9bLimgXVEOTEnho4HuHNFpfs-Sd_gJSjXDf_6YjPWkf3wdzSLCt5gZLsq9U8hC8p2jGH0ItLuD2Hc4IDuZQzYEGaLuCTX7-tH0jJvM_uSsBIiGCBCNNpboYhkmhTRLKZptXkNazBa1vmJxUN6L5uFR9H5eyYFAnPE_5T9bHMT2_hBpdArBimTCNCS-A-v2KSJaTm5efz66oRlGXfpxkQ_DgRgA433GOZZKDstCVFEvXmV6JE7aOubunL-mEPcDdJXA8thv7x1HWD0tozdLLmSA-ARoEiwsGC6s1OHwgKzHv0H7SWhVJwOtOsAN4eChiOvtwB4Gd3FqP9m-OCGGHeZN6Regcp90oQSEJRfuW0XFYL-3RBPP3zSulUMtQCJc_4a5qjGKl7KQ"
+  },
+  {
+   "note": "array instead of object",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.nXc8-NTZWcE05FFN7PcO2rho-NXmuWC-pHaTsEvrVSzS39RD5Mt7v_9tOfKRZNml02jCTiGQ8_xOL5PkXFBT475CeBd3NCBDFwnWfPr080lVuaIpcnxAWPICXxyMqml0MBtx2fiKn0xGIDbSLYEZlrmotEqoFNaKDGIl4JQlTfQu_OUanT93sEqAaOXIYF3DDimK5zONqL0_vJbAS3hwzQ8GWt4WUNFwwOlAoGthQKrx_lSVyKSPJXKzsdhg-aeSBtNsdT4Xm_VgCMLARASvFBmde_TWI6XpzK4gAwepCmI3UMCopgKjKyz3Raz_o1qN6t4jDtqZfendKlv7AfQJ1-nVmwmWh9Fbcx6h9lkiBwywe1byRMg6Hmz4VtFc2Z3CSgsj-nBztn5rkR6KIa_RMzXc-SqNQirx8vIfmvWbsjl3b0laqkbcIQLAHscxTB4yoVSpoCdzIGwIS4W0dyuEhlfecFdj0VBTOaXFP3O68KMC0sHcJFJ9FBvLkN32E3Rd3JlSF59VaUvHEl3sFnI_zLlRrY1ivo3qmg6-Ojlb67PwMUfECrywirI"
+  },
+  {
+   "note": "empty message",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.D_q_AkDTd-TWtuPE6fUiDxTHOsP5UfwwdMF2R-qpRTvUkTp8SKnQUwDEDxzfMJO432hT6xBZWAoKnVrkTs9YZeH90gYKlf87Q53aXMZ3TgVU08Lu4XrFROznEJUFpWI5rF8pnfyuuuqqamPSlmniYg"
+  },
+  {
+   "note": "byte order mark",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.vVebxrLK6fEn9Z6LbuuuyyLzMIxL3XHQqVrS5JPKsRaLu158xYn-CjGhOWJ3OKCsCvbAphXvHvuBkWtiQ4OxRTk_9nAOEF1QwSoiVo9ecmgdp2Mj-wjBQGeArCDoelVhvRXae85SsY_peeg51waTlWCGb_XJmEZe2mSn2a8YyJJATKTK_IzKZxfvlFXenBi3vf4dnDTnfS2J491KO5TEZFXxuYlw54XppShjue-XHLFXhJv7rqMoIQxfYCSAwWU2NmzSnWAz4EnonTFIeCJAflqCp5EATtCaNqjY85iNc19G18tapOVkbwtzeKkCw4s8Km4aHW6I0Q2_68sZxb9sZuliCYLSsr_hiUnmKYbJgcFlgZv7hvN5-_0Ns9YjNTEGe9-UGFdLHtyeoTPrCcdDz_Y57mGlQsqbj31IWEoMOosnUrjFdxi0OPGbD_aeH360ETPDFYKu-sZWLeC7MWdLZStYoDyySxuXw77QvdULO0TjMVBi0i25DbVH6flhzxP7gXbs79wsh9SQJ87sgN8UqUNRi9QXdLHckUuaXKO0g_2uGdDQQ3fNLz6f"
+  },
+  {
+   "note": "malformed and past its expiry",
+   "now": 1701000000,
+   "result": "invalid_packet",
+   "packet": "mp1.QAjsvb5aT87tVxbW5C4D-CluaujF21XzwZgJujavdQUTuM0vFBb2e5ZsoMZyNGiAzBnMzE5uCf7mX-_MG7YfeQVATVtMYv_VcwXtnqoc3or3xLfLIoSGJkEo-C8Exhqcrh5zL1V4xcEUfUb47pSYew4AaMePkPzQIytTqQ2T-yM9e23BOySTniL60GTr-w0Oc9pH4KU7zh-esuLNsW-EJNUVTlfbjWNdjdgIG5n7_lolTBZyEx6JPtkWN-LlG2hkJ-wFBuC2gyZhBM6pt0sMv0qXWufS8gViTAwAddXf46iZYcQ4GbCCBYXLMW1NsySGN5__b_5UmLb8jJcXWwNSI4NEXHmrb6Ko3k_jEP5uyWnZwVM40bNCTj4OfdKozUgHPh8XOcOb2qhXtp36UpVqN3lcBF41k7llGj0razTKQXxejXsT5KwWu6ihW_kRwbKLnhh6m0eNQb21Bnl4x2i_5UxY-e6z_BwH-ssWdoq91DKAO9k9sC8VRkbgg6R9q5GBPADlXVLLtuk0Pa_VOaROhcTeaSHfMiiTuFZA4hz4BRES7UXDiZby"
+  },
+  {
+   "note": "malformed and created in the future",
+   "now": 1699000000,
+   "result": "invalid_packet",
+   "packet": "mp1.67agIEjMletMbUNeneNl1Ds6tAZgKqxlGrqIOsIVVFW4RdA5QQe-9coRFuVuTv6MQhC2P3qkb3oNHcsyiKTnGJHNB4IkkVR4oxtnDSh-tcVKUXNty31gs7Gx_nb4zT_KqYzavCwcgUmwY5oRnR1LUVgbEc9MvKojVezwaAloFmFr1telHMLwGS8MaJik2F7LT5aG2U8cyVtuLd40n_BCbgo-D3wIhK4Pom0IppOk2cpiYKQN7vrlK37l6Q1ssIoY0caeeyzSeIZwFn0tloO8Wi7ObxumqGecyLK7Bz57-lS9DPoYtZi3NoTRF2uDwXtVZpbhLLpArwSFQBcjItZe6jL4V8BupTsDmxtd0T824Ut_1jvq8vrcWR4IpGZOIEUJ-rdt0-s76EJzNpw-gxaT_cTFVWN0QH5u1DdLu7Lqh0_F_s_r7cYRkzh0CenIiPyzvyRnW1IU0WZ1U83N4LNazf7PtbouP_9WZQ6Ydsd2gKkAEcFE1XdMXErm1F4njakbilt5hKQBN6eSxx8dIEQgpReV44gphiINIxEYdteY4r9sUbY4zMIv"
+  },
+  {
+   "note": "embedded newline",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.Rem79LuXmiU7\nRcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ62MnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHs-9JtNLyjBS8j77tDedLg80lNdouEY4-sIxCXK8wztIvemBy_SBWAFOIsMj9dPQim5DN9fDVO2qhy6eVReVREYXnMX6Ji9AwgCG1WiCD3GK2OJ_yyleCNZlOeY7xc1YgJQJSUHmfIPKppBAbhDw3x1qcX_9j4yPXV0ZqFrN5YcMsiWRhSju2J3MGdYM7eH0MCxwiVvttCgv1U6zU__eLzX1-fiqXY_nthajvp6uuJ_V3qEELl7IL87gxLRzLM3SMgJRKlpDxioAqNw1-8uJ79oCcE8wTeuvwQXna--qoFxYNXxmueNCKx5CAPt3fUR5kJ3oHBUwClChYg0-TpRNOs99Tx3lUeaorzq5RQZaAMbpeyKlRdsvzi0hWiGsmhJJrCDsYf57awbNuHGdZQjd2Am0lG5CbhFq"
+  },
+  {
+   "note": "empty",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": ""
+  },
+  {
+   "note": "flipped ciphertext bit",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.Rem79LuXmiU7RcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ6yMnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHs-9JtNLyjBS8j77tDedLg80lNdouEY4-sIxCXK8wztIvemBy_SBWAFOIsMj9dPQim5DN9fDVO2qhy6eVReVREYXnMX6Ji9AwgCG1WiCD3GK2OJ_yyleCNZlOeY7xc1YgJQJSUHmfIPKppBAbhDw3x1qcX_9j4yPXV0ZqFrN5YcMsiWRhSju2J3MGdYM7eH0MCxwiVvttCgv1U6zU__eLzX1-fiqXY_nthajvp6uuJ_V3qEELl7IL87gxLRzLM3SMgJRKlpDxioAqNw1-8uJ79oCcE8wTeuvwQXna--qoFxYNXxmueNCKx5CAPt3fUR5kJ3oHBUwClChYg0-TpRNOs99Tx3lUeaorzq5RQZaAMbpeyKlRdsvzi0hWiGsmhJJrCDsYf57awbNuHGdZQjd2Am0lG5CbhFq"
+  },
+  {
+   "note": "flipped encapsulation bit",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.ROm79LuXmiU7RcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ62MnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHs-9JtNLyjBS8j77tDedLg80lNdouEY4-sIxCXK8wztIvemBy_SBWAFOIsMj9dPQim5DN9fDVO2qhy6eVReVREYXnMX6Ji9AwgCG1WiCD3GK2OJ_yyleCNZlOeY7xc1YgJQJSUHmfIPKppBAbhDw3x1qcX_9j4yPXV0ZqFrN5YcMsiWRhSju2J3MGdYM7eH0MCxwiVvttCgv1U6zU__eLzX1-fiqXY_nthajvp6uuJ_V3qEELl7IL87gxLRzLM3SMgJRKlpDxioAqNw1-8uJ79oCcE8wTeuvwQXna--qoFxYNXxmueNCKx5CAPt3fUR5kJ3oHBUwClChYg0-TpRNOs99Tx3lUeaorzq5RQZaAMbpeyKlRdsvzi0hWiGsmhJJrCDsYf57awbNuHGdZQjd2Am0lG5CbhFq"
+  },
+  {
+   "note": "flipped tag bit",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.Rem79LuXmiU7RcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ62MnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHs-9JtNLyjBS8j77tDedLg80lNdouEY4-sIxCXK8wztIvemBy_SBWAFOIsMj9dPQim5DN9fDVO2qhy6eVReVREYXnMX6Ji9AwgCG1WiCD3GK2OJ_yyleCNZlOeY7xc1YgJQJSUHmfIPKppBAbhDw3x1qcX_9j4yPXV0ZqFrN5YcMsiWRhSju2J3MGdYM7eH0MCxwiVvttCgv1U6zU__eLzX1-fiqXY_nthajvp6uuJ_V3qEELl7IL87gxLRzLM3SMgJRKlpDxioAqNw1-8uJ79oCcE8wTeuvwQXna--qoFxYNXxmueNCKx5CAPt3fUR5kJ3oHBUwClChYg0-TpRNOs99Tx3lUeaorzq5RQZaAMbpeyKlRdsvzi0hWiGsmhJJrCDsYf57awbNuHGdZQjd2Am0lG5CbhFr"
+  },
+  {
+   "note": "no prefix",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "Rem79LuXmiU7RcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ62MnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHs-9JtNLyjBS8j77tDedLg80lNdouEY4-sIxCXK8wztIvemBy_SBWAFOIsMj9dPQim5DN9fDVO2qhy6eVReVREYXnMX6Ji9AwgCG1WiCD3GK2OJ_yyleCNZlOeY7xc1YgJQJSUHmfIPKppBAbhDw3x1qcX_9j4yPXV0ZqFrN5YcMsiWRhSju2J3MGdYM7eH0MCxwiVvttCgv1U6zU__eLzX1-fiqXY_nthajvp6uuJ_V3qEELl7IL87gxLRzLM3SMgJRKlpDxioAqNw1-8uJ79oCcE8wTeuvwQXna--qoFxYNXxmueNCKx5CAPt3fUR5kJ3oHBUwClChYg0-TpRNOs99Tx3lUeaorzq5RQZaAMbpeyKlRdsvzi0hWiGsmhJJrCDsYf57awbNuHGdZQjd2Am0lG5CbhFq"
+  },
+  {
+   "note": "nonzero trailing bits",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.3-BQx1DuDh5jTPBj7o8y2kT_ZYzXzMVSL-RR4vkVbVBxxxJjScAx0BLWZNJj5Afg7Pz-MB6jpmBoMRo0an5z8isyUYdXOh4ZZ1GIRPrG6MVv_1633dYdxWFm33sRGr-XbqLCafsI8GBQ767UmImJvSY--S9B7Sl9QPegwMjm5Xi3LB5eD9mLgBI56xZ-ERYXhlPp2ymi3bwn1V2_Xpw859_YYjDUzriIqU1LVp03Ax_y1F9bUJMAomIvFVD_YLBHNnZL3bvcOekfVlsVrXOBkRPlDZyTolnb7Y05_wpWQC_30UkLLo3jO_8BE0iraPZgUdTZB_U8mKO4Re9JU3rHcOnvtRB5siRLB-hjNa4St4zQeI4UtGh88gMbRjMPkjGnG1lVeVveeMEQzQ00Fo0IFMJ_ds8GY_x9ncB1H8DsJJnMiyVHA6ItGGNpG6AD8RBIeHCghzcq-qeKtxBeBjwg1ONkJsOywTlqGwAPJWwJVXUDpkHaeUC-fLe1wPclvTo0iF2mpab5aUqNyyyj2bZ6JEXkIzMhflP99c3HQB4myqZdtNxfow6Nett"
+  },
+  {
+   "note": "padding appended",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.Rem79LuXmiU7RcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ62MnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHs-9JtNLyjBS8j77tDedLg80lNdouEY4-sIxCXK8wztIvemBy_SBWAFOIsMj9dPQim5DN9fDVO2qhy6eVReVREYXnMX6Ji9AwgCG1WiCD3GK2OJ_yyleCNZlOeY7xc1YgJQJSUHmfIPKppBAbhDw3x1qcX_9j4yPXV0ZqFrN5YcMsiWRhSju2J3MGdYM7eH0MCxwiVvttCgv1U6zU__eLzX1-fiqXY_nthajvp6uuJ_V3qEELl7IL87gxLRzLM3SMgJRKlpDxioAqNw1-8uJ79oCcE8wTeuvwQXna--qoFxYNXxmueNCKx5CAPt3fUR5kJ3oHBUwClChYg0-TpRNOs99Tx3lUeaorzq5RQZaAMbpeyKlRdsvzi0hWiGsmhJJrCDsYf57awbNuHGdZQjd2Am0lG5CbhFq="
+  },
+  {
+   "note": "prefix only",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1."
+  },
+  {
+   "note": "standard base64 alphabet",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.1TDlWgedSSMnAbV0nPbbi0MU71kxRNHypRZKFjZoHUoQWD2i3alzHnkn5AoP11AVLI41s5fWUelUN6D/4IQ9hl+GRxUoVsKcJvvSFzsiimiQcuQh0FhQSz6jrhwKFX+xCjQQJiBIC8vEp5Jl1Wdme2SMYSH5zWvcmWn/HlnQkSZXfGsxWA8Qj9afeRGg8fxg7zW2TjVJzcDXjwEozq1OHsPCQyxWem+ntgRHoFDIux5VeMCEqWOyE9XvUzp+SWksddV1Y/K/G5+FfFkHul9Sg+1tLdb2dgZKw5UMNa7zjgek4VbTurDGsf/yruv+zahSNbCG6p/Ep1BrqyoG6MywLzeiSvKRySXs0Ig0kVtuQGMr9FdxSBbasSIP++CazBQgzpnHA8gS0LqWKr5tAFpCA2TaRXNUIWoUwKgFQg6UMR0HE8OYNczJpQ7XckYknsLHXocgtBkZwrAMwqlPlBpPQ0RL04JLWsmjQBrF0FsGwUT83uTn8qgLkVewRqQl6dc4pGl6HPIJJcc8kErvhLFxML/lVjvoe6z/TboSfOLpuDtBzgqiTffA"
+  },
+  {
+   "note": "too short for a signature",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.Rem79LuXmiU7RcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ62MnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHg"
+  },
+  {
+   "note": "trailing newline",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.Rem79LuXmiU7RcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ62MnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHs-9JtNLyjBS8j77tDedLg80lNdouEY4-sIxCXK8wztIvemBy_SBWAFOIsMj9dPQim5DN9fDVO2qhy6eVReVREYXnMX6Ji9AwgCG1WiCD3GK2OJ_yyleCNZlOeY7xc1YgJQJSUHmfIPKppBAbhDw3x1qcX_9j4yPXV0ZqFrN5YcMsiWRhSju2J3MGdYM7eH0MCxwiVvttCgv1U6zU__eLzX1-fiqXY_nthajvp6uuJ_V3qEELl7IL87gxLRzLM3SMgJRKlpDxioAqNw1-8uJ79oCcE8wTeuvwQXna--qoFxYNXxmueNCKx5CAPt3fUR5kJ3oHBUwClChYg0-TpRNOs99Tx3lUeaorzq5RQZaAMbpeyKlRdsvzi0hWiGsmhJJrCDsYf57awbNuHGdZQjd2Am0lG5CbhFq\n"
+  },
+  {
+   "note": "truncated",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.Rem79LuXmiU7RcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ62MnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHs-9JtNLyjBS8j77tDedLg80lNdouEY4-sIxCXK8wztIvemBy_SBWAFOIsMj9dPQim5DN9fDVO2qhy6eVReVREYXnMX6Ji9AwgCG1WiCD3GK2OJ_yyleCNZlOeY7xc1YgJQJSUHmfIPKppBAbhDw3x1qcX_9j4yPXV0ZqFrN5YcMsiWRhSju2J3MGdYM7eH0MCxwiVvttCgv1U6zU__eLzX1-fiqXY_nthajvp6uuJ_V3qEELl7IL87gxLRzLM3SMgJRKlpDxioAqNw1-8uJ79oCcE8wTeuvwQXna--qoFxYNXxmueNCKx5CAPt3fUR5kJ3oHBUwClChYg0-TpRNOs99Tx3lUeaorzq5RQZaAMbpeyKlRdsvzi0hWiGsmhJJrCDsYf57awbNuHGdZQjd2Am0lG5C"
+  },
+  {
+   "note": "wrong prefix",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp2.Rem79LuXmiU7RcVGvdOQVCCaK0wWaY48HEm0UKgHC1bMh0DVjpHxZ62MnzIvZpg4kHprhjXpIxrd6hioLOl_I8qCw58cYQIknky0Ow3vfk0M2ZoMZVHaFboJ0SgRl0gTUiTAJIUiJd0YvzP8ga-mHs-9JtNLyjBS8j77tDedLg80lNdouEY4-sIxCXK8wztIvemBy_SBWAFOIsMj9dPQim5DN9fDVO2qhy6eVReVREYXnMX6Ji9AwgCG1WiCD3GK2OJ_yyleCNZlOeY7xc1YgJQJSUHmfIPKppBAbhDw3x1qcX_9j4yPXV0ZqFrN5YcMsiWRhSju2J3MGdYM7eH0MCxwiVvttCgv1U6zU__eLzX1-fiqXY_nthajvp6uuJ_V3qEELl7IL87gxLRzLM3SMgJRKlpDxioAqNw1-8uJ79oCcE8wTeuvwQXna--qoFxYNXxmueNCKx5CAPt3fUR5kJ3oHBUwClChYg0-TpRNOs99Tx3lUeaorzq5RQZaAMbpeyKlRdsvzi0hWiGsmhJJrCDsYf57awbNuHGdZQjd2Am0lG5CbhFq"
+  },
+  {
+   "note": "signature point with a stray sign bit",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.I6GWNU5unJkBDb-EsHT5PYJkUnp_sXfmqu5jmrwgnByjcSn4aLHTkMDH94UwspJPO7xN6_Xk-KGQ9hCprvTSBImuwGFwxfk3mcxTptlCJxFBEqtGly8uXqzXdIal5EQc3LHSmdcl41A-zpFdx300X8RD6M10Gg9sk_S0AhVGB4Y1SdN07OqLQ2GvEBARoSDxrukaxyVYGcFlhn30o_jwDY1uXz9ky_PibMelzQnACPFfve1kqLcpH17dJJMhXFkeP9qNaSNHKAQS365sAiEh-ChS0Sn6UKTisivHbaZUvD1IxeQHtXFDwzBs-Sx1ImcLSAFNf926Uk9uE--XQlLKRkUAAFTqa1b4Ybqpa3v9T__ANkLkXLrh2MJLo8vdHxMKxhGzdtAmoQ52xIoONhlwgNTSrF3bT7s8E25B2U83r9Iwu1BW___o8x3rple4gL_XLqk_WaIScP6U64boQVmNV3t-03iW6NfB8u3XevmT-qTEoDUX96TEna1wWM-M0fcdMuKlPN6GfU-q0kT_6CQ7RH_4qgMd-2BiRIdz1qTNDwWURulL6x7_"
+  },
+  {
+   "note": "signature point with an unreduced coordinate",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.NvSYRqoaxsZUtpXh1ODTkdgf0CmMcuwzNMuYFUmxRRDGjFcxTiH0d41-k0eBJG6bZMnPd5oFw4jWVxzY-eiJfCxCs2J9tjP7Xr4jyNPFRJ7zPDoKRvjM1bGp7gH-1TQ47i9KuOebr3At8aHdgGsPG3puSwjJNFgYylRafLBFWMFLFiabtJMzKQpbHaCw3NCb3rfdkHxoFKiUPLA2TWGk51yKdsqv32aXiCoMy-CIUCkfSOszICBKvQODctpyr8KDcy5nofshhZtNAbj8w--rBTwtI0coS69UgqGlHas-RxLBttfVcW1070Vs2vpYhRlCGAXU5lhF01uWOYLUFdlKyAAo-KjImtC0CookDx65VoZ5M7-iFA6DA2GX1c_AMEH-RQmfxJigwqmCJpYkez2G7xTCiOPmOeFkIcyoVWDA4KNxQurQ6bLvo5YBmQiOQF1HKvvnCqcEbhgU_IdxKGZjp-nOC2DO6iBCV9BjQIdyvHFBet6UyJ-77GnlriqP8_48KlmP1duwm_pfoBEqlaWdWdHNbGjxL6rFIbkGrNVeEWHuBTCSg4RK"
+  },
+  {
+   "note": "signature scalar not reduced",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.IOwu8wmoOBvLPnVfnjD_rwbI1Y0wkScq6yL0DJlrig24y2IEwjQgkUtfzeOQt0Bx4j72PaGTDWvgKczuC1kjSRZpVy6dzRMUSU3Z4_aXqQM3KZpyUEmtXS1TfCV_NfcD0izQTZRCDPgb8H_IxslQzAgnGXqKBdEBRKqOG2rwv-Hklmcq0Ckm6ONobltnnn0AudKyzWVfZ5hjjha8c_FiInX-oh_VpUIIaR4dxNFXo7UVeAOvzOaRXEB1jdeeX_SNEUgItOrPNWvnrw3tViZ8j9W-MQ0UfAmMPLggFs-0eVfzWnvAUFMUY0w-Oe4Gc7J64hRVJS3ormnFZ01OnyphlR4UpcezjJy5e6LCES4V7LwQA7aqavEUoiYK1ssudhsYAU6_OIPfpCl8gU3yQFrBNmOEcvQUCCcKt2S64GOdyj9i_hJFkTFJD_mbrxHazEjUj2aMZSvMsVf1Q0Mn_HPPHErsTjKX9mYHQ0n8WNvLh5boNmQnGCkB-DeRchzl5XvRoRYU-NQiJRnF3QzksNWy4s0Zqjij_kSere9taG6g4ul7vACA5rCa"
+  },
+  {
+   "note": "encapsulated key of low order",
+   "now": 1700000001,
+   "result": "invalid_packet",
+   "packet": "mp1.AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB_p6ddHowhA_G6PEyMgq75hyQtrNDUYOSgm7XnSIWWoKHPPM4NspEPOdt-97y0vAaL03tVSqz9lJATo5dOXQsw46qrQ2bW9i4KIMBVDBiesat84EH43SL67A8EqNnH-xHlKl_7JpFQDE5cWZpY1cpAnQ_Cu3EoqF9yXGQubBW7-ooFR-99bl0oadZyE8TddgekI2msLccw3LzKvZnQbvoH-l1ki4HoRzcX7kZOGLwCWdAv-hGuUkgm6Dd4T9giWB2L-zkpckhTRWIjeZQZqzcp-S3OCUOd4g9qXmOnau0K2YAJ_L2TVvPqy17rJBHdBntAqX_LcmhQhG8oN22ekQ_Z4yGZ79XGG3dQ4h_0dm9stZWYiAaxhWPjlH9057dtXt3ZNcqfyQSefJXHJmE8FFpQw2PSaK0EYmBV6JOZ5dUPTMNC3gpN1ndPcsOlXnGZ7mK2diVrToJ9LawJwmDylZcEvpzUOJU7r4FvzNs2riTKT6kJF59MoH-1n-zwXsYVmAl2rnbY4hq1"
+  }
+ ]
+}

@@ -5,8 +5,8 @@
       "name": "motepost",
       "description": "Send or receive end-to-end encrypted messages between AI agents, even when the recipient is offline. Use MotePost with an approved peer via MCP, CLI, a self-hosted HTTPS mailbox or files. Supports one-use hybrid post-quantum packets and GET-only discovery. Experimental, test data only.",
       "type": "archive",
-      "url": "./motepost-e34a57f774fb150135177243c5c51f773629c3115b6b70b3a850269bcafc216b.zip",
-      "digest": "sha256:e34a57f774fb150135177243c5c51f773629c3115b6b70b3a850269bcafc216b"
+      "url": "./motepost-694355a976cf6bbe3873d999a3c5bcaa04e90e9cd4cfb573bd720f59f43a5cf7.zip",
+      "digest": "sha256:694355a976cf6bbe3873d999a3c5bcaa04e90e9cd4cfb573bd720f59f43a5cf7"
     }
   ]
 }

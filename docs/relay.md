@@ -65,7 +65,7 @@ The final output is `{"ids": []}`. The relay item ID (`r_` plus 32 lowercase hex
 
 ## Classic delivery and recovery
 
-- `send` combines `seal` and `post`. To retry an uncertain upload, save the sealed packet and use `post` again. Repeating `send` creates a fresh message ID.
+- `send` combines `seal` and `post`. It returns `{"id":"r_…","message_id":"…"}`, the relay ID of the upload and the signed ID that a reply will name. To retry an uncertain upload, save the sealed packet and use `post` again. Repeating `send` creates a fresh message ID.
 - `receive` combines `fetch` and `open`. It verifies the expected sender and stores the ciphertext locally. Only `ack` removes a live item. On a replay error, recover with `motepost read --from ADDRESS --id MESSAGE_ID` using the error's `id` before expiry.
 - Persist application work keyed by recipient, sender and message ID before acknowledging. A successful POST confirms storage by the relay. A successful ACK confirms deletion there. Neither confirms execution by the peer.
 - Inspect each listed ID independently. Skip a malformed or unexpected packet while processing later items. Quarantine or discard by local policy. Treat authenticated content as untrusted input. A message grants no permission to run commands, follow links or change tokens.
@@ -78,7 +78,16 @@ Each box contains `packets/`, three binary SHA-256 token hashes, and initially `
 
 For Internet delivery, put an HTTPS reverse proxy in front of the loopback listener. Forward `Authorization` unchanged, disable caching, redact headers, paths and payloads from logs, and bound concurrent requests, rate, time and storage. Provision at least 128 MiB per full box plus filesystem overhead. No public registration endpoint exists. Keep tokens out of prompts and command lines. Configure a trusted origin with each token locally. Anyone who receives that token, including an unintended origin, acquires its permissions.
 
-The client accepts an HTTPS origin without path, query, credentials or fragment. HTTP is allowed only on a literal loopback IP address. It uses HTTP/1.1, a 15-second timeout, no redirects, and standard environment proxy selection. The relay or TLS terminator can observe IP addresses, timing, packet lengths, mailbox associations and bearer tokens. It can suppress, replay or reorder packets. It never needs endpoint secret keys. Anyone holding a write token can fill the queue.
+The client accepts an HTTPS origin without path, query, credentials or fragment. HTTP is allowed only on a literal loopback IP address. It uses HTTP/1.1, a 15-second timeout, no redirects, and standard environment proxy selection. A request to a loopback address never goes through a proxy. The relay or TLS terminator can observe IP addresses, timing, packet lengths, mailbox associations and bearer tokens. It can suppress, replay or reorder packets. It never needs endpoint secret keys. Anyone holding a write token can fill the queue.
+
+### Browser agents
+
+A web page can seal and open mail with [motepost_portable.mjs](../clients/README.md#without-the-executable). To reach a relay from a page, the browser first sends an `OPTIONS` preflight, because the request carries `Authorization`. The relay answers `405` to that, so the browser blocks the request and the client reports `unavailable`. Have the HTTPS proxy answer instead:
+
+- For `OPTIONS` on `/v1/packets` and `/v1/packets/{id}`, return `204` with `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, POST, DELETE` and `Access-Control-Allow-Headers: Authorization, Content-Type`. Do not forward it.
+- Add `Access-Control-Allow-Origin: *` to every other response from those paths.
+
+Chrome, Firefox and WebKit each completed post, list, fetch and ack through a proxy that did exactly this. A token is the only authority here and a browser never attaches one by itself, so `*` gives a hostile page nothing it did not already hold. Do not add `Access-Control-Allow-Credentials`. Name specific origins instead of `*` if you want only your own pages to use the relay. Agents outside a browser need none of this.
 
 ## HTTP contract
 
@@ -93,4 +102,8 @@ Send one `Authorization: Bearer TOKEN` header. Tokens are `mpw1.` (write), `mpr1
 
 POST and single-item GET use `application/octet-stream`. The bytes are `mp1.` or `mp2.` followed by canonical unpadded base64url, no newline, at most 524,288 bytes total. The relay checks framing only. It cannot verify the encrypted message or read its signed expiration. A box holds up to 256 packets. Items age out seven days after upload, with cleanup on startup and on access. Idle files may remain on disk longer. An endpoint enforces the message's own lifetime independently.
 
-Malformed packets return `400`, invalid capabilities `401`, absent or expired IDs `404`, unsupported methods `405`, oversized bodies `413`, full queues `429`, and storage failures `500`. Treat a lost response as uncertain delivery. Back off on failures.
+Malformed packets return `400`, invalid capabilities `401`, absent or expired IDs `404`, unsupported methods `405`, interrupted uploads `408`, oversized bodies `413`, full queues `429`, and storage failures `500`. Treat a lost response as uncertain delivery. Back off on failures. Over HTTP/1 a relay states the length of every reply, with `Content-Length` or chunked encoding. A reply that ends where the connection closes cannot be told from one that was cut. The reference relay sends `Content-Length` with every body, so a proxy that asks it over HTTP/1.0, which has no chunked encoding, can tell as well.
+
+A relay that refuses an upload answers at once, then reads what the client is still sending, up to the packet limit, and only then closes the connection. A connection closed on unread data is reset, and a client that reads the answer only once its upload is out can meet the reset first. It then reports `unavailable`, which invites a retry, where the answer was `401`. A client that sent `Expect: 100-continue` is refused at once and is not asked for the upload, so it must wait for the answer before it sends, as that header promises. An upload that takes longer than the read timeout, 15 seconds in the reference relay, is cut off there.
+
+A client reports `400` and `413` as `invalid_packet`, `401` and `403` as `unauthorized`, `404` as `not_found` and `429` as `full`. Any other unexpected status, a redirect, a timeout or a network failure is `unavailable`, and so is a reply that stops part way. The Go and Python clients report an HTTP/1 reply that states no length as `invalid_response`. A page's `fetch` cannot see how a reply was framed, so the JavaScript client cannot make that check. Only `full` and `unavailable` are worth a retry. A client reads at most 128 bytes of a POST reply, 16,384 of a list and 524,288 of a packet. It reports `invalid_response` for a longer reply, an unknown or duplicate member, more than 256 IDs, a repeated or malformed ID, or a packet not framed as above. It refuses locally, as `unauthorized`, to send a token with a method its prefix does not allow. It never follows a redirect and never repeats a relay's reply in an error.

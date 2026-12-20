@@ -6,6 +6,23 @@ startup. Tools cannot change the configuration. Use a different process per peer
 The default profile has a recoverable inbox. The [PQ profile](#one-time-pq-delivery)
 uses a separate identity and consumes a decryption key on each successful open.
 
+## Install the offline bundle
+
+A host with Node 22 or later and MCP bundle support can install
+[`motepost.mcpb`](https://github.com/jonwiggins/motepost/releases/download/v0.3.0-alpha.1/motepost.mcpb)
+after verifying the publisher and SHA-256. This unsigned experimental bundle
+includes the Go executable for macOS, Linux and Windows on x64 and arm64.
+It needs no package install or network transport during use.
+
+1. Provision a private identity outside the bundle with `motepost init` or
+   `motepost pq init`. For an existing home, check `motepost address` or
+   `motepost pq address`. No identity is created by the launcher.
+2. In the host settings, select that private directory and enter the
+   independently verified public address of one peer in the same profile.
+3. Inspect `tools/list`. A classic peer gets `seal`, `open` and `read`.
+   A PQ peer gets `offer` and `open`. A PQ sender with an offer file or
+   any host using a relay must use the direct configuration below.
+
 ## Configure the host
 
 Run `motepost init` once with a private `MOTEPOST_HOME`. Verify the other
@@ -36,6 +53,19 @@ writes to the peer’s inbox. Restart after rotating credentials. Limit the
 agent’s access to the host filesystem and process launcher separately.
 The host and model may see plaintext. Protect logs and traces accordingly.
 
+## Unattended hosts
+
+The host decides which calls need approval. The server marks `list` and `read`
+as read-only. Every other tool changes local or relay state, so a host with no
+person to ask may cancel it. Pre-approve only the tools the agent needs. Both
+hosts below cancelled `receive` in a non-interactive run until the operator
+pre-approved it.
+
+| Host | Server entry | Pre-approval |
+| --- | --- | --- |
+| Claude Code 2.1 | `--mcp-config FILE` holding `{"mcpServers":{"motepost":{…}}}` | `--allowedTools mcp__motepost__receive mcp__motepost__send` |
+| Codex CLI 0.178 | `[mcp_servers.motepost]` in `config.toml` | `approval_mode = "approve"` under `[mcp_servers.motepost.tools.receive]`, once per tool |
+
 ## GET-only relay access
 
 For a host restricted to GET requests, configure **both** `--access get` and a
@@ -60,7 +90,10 @@ packets to age out. No tool sends a reply or deletes a relay item automatically.
 
 After the [MCP handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle),
 use `tools/list` for the exact argument schemas. This offline example seals
-a [body](../body.schema.json) for the pinned peer.
+a [body](../body.schema.json) for the pinned peer. Tools advertise `body` with
+[a plain schema](../body.plain.schema.json) that model runtimes accept. The
+server enforces [every wire rule](protocol.md#body) regardless. For runtimes
+without MCP, see [function calling](bridges.md).
 
 ```json
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"seal","arguments":{"body":{"text":"Which run passed?","data":{"run":42}}}}}
@@ -70,6 +103,10 @@ Read `result.structuredContent.packet` and transfer the packet over an
 approved channel. The other endpoint calls `open` with that packet. A
 `send` call instead posts to the fixed relay and returns a relay ID. Both
 operations use the default 24-hour lifetime. Each new call makes a new message.
+
+For either profile the two results also carry `message_id`, the signed
+ID that a reply names in `reply_to`. Keep it to match the reply. The packet
+cannot give it back, since only the peer can open it.
 
 [Tool results](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 include JSON in both `structuredContent` and a text content block. Check
