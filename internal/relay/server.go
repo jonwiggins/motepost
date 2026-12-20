@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -91,12 +92,12 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.RawQuery != "" || r.URL.ForceQuery || r.URL.RawPath != "" ||
 		!(r.URL.Path == route || single && ValidID(id)) {
-		w.WriteHeader(http.StatusNotFound)
+		refuse(w, r, http.StatusNotFound)
 		return
 	}
 	post := r.Method == http.MethodPost
 	if !(r.Method == http.MethodGet || post && !single || r.Method == http.MethodDelete && single) {
-		w.WriteHeader(http.StatusMethodNotAllowed)
+		refuse(w, r, http.StatusMethodNotAllowed)
 		return
 	}
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -104,7 +105,7 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok || len(r.Header.Values("Authorization")) != 1 || access.box == nil ||
 		!validToken(token, access.prefix) || post != (access.prefix == writePrefix) || (access.prefix == viewPrefix && r.Method != http.MethodGet) {
 		w.Header().Set("WWW-Authenticate", "Bearer")
-		w.WriteHeader(http.StatusUnauthorized)
+		refuse(w, r, http.StatusUnauthorized)
 		return
 	}
 	var packet []byte
@@ -132,14 +133,42 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case single:
 		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Write(result)
+		reply(w, http.StatusOK, result)
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		if post {
-			w.WriteHeader(http.StatusCreated)
+			reply(w, http.StatusCreated, result)
+		} else {
+			reply(w, http.StatusOK, result)
 		}
-		w.Write(result)
 	}
+}
+
+// refuse answers a request that the relay will not act on, then reads the
+// body the client is still sending, up to the packet limit. A connection
+// closed on unread data is reset. A client that reads the answer only once
+// its upload is out can meet the reset first, and it then reports the relay
+// as unavailable, not the refusal. The answer goes out before the read, so
+// a client that listens while it sends has it at once.
+func refuse(w http.ResponseWriter, r *http.Request, status int) {
+	if r.ContentLength < 0 || r.ContentLength > maxPacket {
+		w.Header().Set("Connection", "close") // the client may send more than the relay reads
+	}
+	w.Header().Set("Content-Length", "0")
+	c := http.NewResponseController(w)
+	c.EnableFullDuplex() // or the server reads the body itself before it lets the answer out
+	w.WriteHeader(status)
+	c.Flush()
+	io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxPacket))
+}
+
+// reply states the length of the body. Left to itself, the server ends a
+// longer reply to an HTTP/1.0 request by closing the connection, and a
+// proxy that asked that way could not tell a cut reply from a whole one.
+func reply(w http.ResponseWriter, status int, body []byte) {
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(status)
+	w.Write(body)
 }
 
 // Never wait for a network read or write under a mailbox lock.

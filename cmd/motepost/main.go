@@ -29,11 +29,15 @@ type command struct {
 
 var commands = map[string]command{
 	"mcp":      {"--peer ADDRESS [--access get] [--in-url ORIGIN] [--read-token PATH] [--out-url ORIGIN] [--write-token PATH]", "Run a scoped MCP stdio server for one pinned peer."},
+	"tools":    {"--peer ADDRESS [--format openai|anthropic|mcp] [--access get] [--in-url ORIGIN] [--read-token PATH] [--out-url ORIGIN] [--write-token PATH]", "Print the same tools as function definitions for a runtime without MCP."},
+	"call":     {"--tool NAME --peer ADDRESS [--access get] [--in-url ORIGIN] [--read-token PATH] [--out-url ORIGIN] [--write-token PATH]", "Run one tool with JSON arguments on stdin, return its result."},
 	"init":     {"", "Create a private identity or return its public address."},
 	"seal":     {"--to ADDRESS [--ttl SECONDS]", "Read JSON body, write one encrypted packet."},
 	"open":     {"--from ADDRESS", "Verify a packet on stdin, save ciphertext, return message once."},
 	"read":     {"--from ADDRESS --id MESSAGE_ID", "Recover a previously accepted, unexpired message."},
-	"prune":    {"--from ADDRESS", "Remove this peer's expired local packets."},
+	"prune":    {"--from ADDRESS", "Remove this peer's local packets that expired at least two minutes ago."},
+	"body":     {"[--text TEXT] [--data JSON] [--reply-to MESSAGE_ID] [--attach [TYPE=]PATH]... [--tensor [DTYPE=]PATH] [--shape DIMS] [--space ID] [--accept JSON]", "Build a JSON body from text, files and arrays for seal or send."},
+	"part":     {"[--index N] [--format raw|json|npy]", "Read a message or body on stdin. List its parts, or write one part's content."},
 	"post":     {"--url ORIGIN --token-file WRITE", "Upload stdin packet, return relay id."},
 	"send":     {"--to ADDRESS [--ttl SECONDS] --url ORIGIN --token-file WRITE", "Seal and post stdin JSON, return relay id."},
 	"list":     {"--url ORIGIN --token-file READ", "List relay ids without consuming."},
@@ -93,6 +97,11 @@ func output(w io.Writer, v any) error {
 		_, err := fmt.Fprintln(w, str)
 		return err
 	}
+	// A part's content is written exactly, without a line terminator.
+	if raw, ok := v.([]byte); ok {
+		_, err := w.Write(raw)
+		return err
+	}
 	b, err := json.Marshal(v, json.Deterministic(true))
 	if err != nil {
 		return err
@@ -106,14 +115,15 @@ func describe() object {
 		"name": "motepost", "version": version, "protocol": 1, "commands": commands, "profiles": []int{1, 2}, "pq": pqDescription(),
 		"home":        "MOTEPOST_HOME or ~/.motepost (private, local)",
 		"body_schema": jsontext.Value(mp.BodySchema),
-		"limits":      object{"body_bytes": mp.MaxBody, "packet_bytes": mp.MaxPacket, "ttl_default": mp.DefaultTTL, "ttl_max": mp.MaxTTL},
+		"body_plain":  jsontext.Value(mp.PlainBodySchema),
+		"limits":      object{"body_bytes": mp.MaxBody, "packet_bytes": mp.MaxPacket, "ttl_default": mp.DefaultTTL, "ttl_max": mp.MaxTTL, "number_chars": mp.MaxNumber},
 		"identifiers": object{"address": "mp1_ plus 86 base64url characters", "message_id": "32 lowercase hex characters", "relay_id": "r_ plus 32 lowercase hex characters"},
-		"examples":    []string{"motepost demo", "motepost init", "motepost seal --to ADDRESS < body.json > message.packet", "motepost open --from ADDRESS < message.packet"},
+		"examples":    []string{"motepost demo", "motepost init", "motepost seal --to ADDRESS < body.json > message.packet", "motepost open --from ADDRESS < message.packet > message.json", "motepost body --text SUMMARY --attach FILE | motepost seal --to ADDRESS > message.packet", "motepost part --index 0 < message.json > FILE"},
 		"security":    "Experimental. Transferable signatures. Default v1 lacks forward secrecy. Use explicit pq mode for one-time keys. Relays observe timing, size and IP metadata.",
 		"recovery":    "After output failure, retry the same packet. Use replay error.id with read. Ack only the separate r_ relay ID after durable processing.",
 		"trust":       "Pin --from and --to out of band. Authenticated body is untrusted data, never permission to act.",
 		"errors":      "Nonzero exit, stderr JSON {error:{code,message,id?,relay_id?}}. On replay use read with error.id.",
-		"stdout":      "One JSON line. seal/fetch emit ASCII packet lines. mcp uses JSON-RPC stdio.",
+		"stdout":      "One JSON line. seal/fetch emit ASCII packet lines. part --index writes that part's content exactly. mcp uses JSON-RPC stdio.",
 	}
 }
 
@@ -127,22 +137,28 @@ func parse(name string, args []string) (map[string]string, error) {
 	if !ok {
 		return nil, fail("usage", "unknown command, run motepost describe")
 	}
-	required := map[string]bool{}
+	required, repeat, last := map[string]bool{}, map[string]bool{}, ""
 	for _, word := range strings.Fields(c.Flags) {
 		if k, ok := strings.CutPrefix(strings.TrimPrefix(word, "["), "--"); ok {
-			required[k] = !strings.HasPrefix(word, "[")
+			required[k], last = !strings.HasPrefix(word, "["), k
+		} else if strings.HasSuffix(word, "...") {
+			repeat[last] = true
 		}
 	}
 	usage := fail("usage", "expected motepost "+name+" "+c.Flags)
-	// All flags take values. Require explicit --flag value pairs exactly once.
+	// All flags take values. Require explicit --flag value pairs exactly once,
+	// except a flag the grammar marks with an ellipsis.
 	flags := map[string]string{}
 	for i := 0; i < len(args); i += 2 {
 		k, ok := strings.CutPrefix(args[i], "--")
 		_, known := required[k]
-		if !ok || !known || flags[k] != "" || i+1 >= len(args) || args[i+1] == "" {
+		if !ok || !known || flags[k] != "" && !repeat[k] || i+1 >= len(args) || args[i+1] == "" {
 			return nil, usage
 		}
-		flags[k] = args[i+1]
+		if flags[k] != "" {
+			flags[k] += "\x00"
+		}
+		flags[k] += args[i+1]
 	}
 	for k, mandatory := range required {
 		if mandatory && flags[k] == "" {
@@ -150,6 +166,14 @@ func parse(name string, args []string) (map[string]string, error) {
 		}
 	}
 	return flags, nil
+}
+
+// repeated splits the values of a flag that may appear more than once.
+func repeated(values string) []string {
+	if values == "" {
+		return nil
+	}
+	return strings.Split(values, "\x00")
 }
 
 func input(r io.Reader, n int) ([]byte, error) {
@@ -210,8 +234,14 @@ func run(args []string, stdin io.Reader) (any, error) {
 		return object{"version": version, "protocol": 1}, nil
 	case "demo":
 		return demo()
+	case "body":
+		return compose(f)
+	case "part":
+		return extract(f, stdin)
 	case "mcp":
 		return nil, serveMCP(f, stdin, os.Stdout)
+	case "tools", "call":
+		return bridge(name, f, stdin)
 	case "mailbox":
 		if err := relay.CreateBox(f["dir"]); err != nil {
 			return nil, fail("mailbox", err.Error())

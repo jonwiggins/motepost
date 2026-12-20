@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "description": "The message for the peer. Always include text. Add data for fields a program will read and parts for code or files.",
+  "additionalProperties": false,
+  "required": ["text"],
+  "properties": {
+    "text": {"type": "string", "description": "What you want to say, in any language. A reader that can use nothing else must understand the message from this."},
+    "data": {"type": "object", "description": "Optional structured fields for a program to read."},
+    "reply_to": {"type": "string", "description": "Optional. The id of the message you are answering, 32 hex characters from its id field. Never an r_ relay id."},
+    "parts": {
+      "type": "array",
+      "description": "Optional attachments, at most 16. Each has a type and either text or bytes.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type"],
+        "properties": {
+          "type": {"type": "string", "description": "Lowercase media type such as text/x-python, text/x-diff, text/markdown, application/json or image/png."},
+          "text": {"type": "string", "description": "The code or document itself, unmodified. Use this for anything readable."},
+          "bytes": {"type": "string", "description": "Binary content as unpadded base64url. Use only when text cannot hold it."},
+          "meta": {"type": "object", "description": "Optional hints such as a name. A part of type application/vnd.motepost.tensor needs dtype and shape here."}
+        }
+      }
+    },
+    "accept": {
+      "type": "object",
+      "description": "Optional. What you can interpret in replies.",
+      "properties": {
+        "types": {"type": "array", "items": {"type": "string"}, "description": "Media types or ranges such as text/* that you can read."},
+        "spaces": {"type": "array", "items": {"type": "string"}, "description": "Exact names of tensor spaces you can use."},
+        "langs": {"type": "array", "items": {"type": "string"}, "description": "Language tags such as en or ja, most preferred first."}
+      }
+    }
+  }
+}

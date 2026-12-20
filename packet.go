@@ -4,6 +4,7 @@
 package motepost
 
 import (
+	"bytes"
 	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/hpke"
@@ -13,6 +14,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -85,6 +87,49 @@ func allZero(b []byte) bool {
 	return v == 0
 }
 
+// The field prime 2^255 - 19, and the coordinates of the points whose order
+// divides eight: y on edwards25519, then u on Curve25519. All little-endian.
+const (
+	fieldPrime = "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+	lowOrderY  = "0000000000000000000000000000000000000000000000000000000000000000" +
+		"0100000000000000000000000000000000000000000000000000000000000000" +
+		"26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05" +
+		"c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a" +
+		"ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+	lowOrderU = "0000000000000000000000000000000000000000000000000000000000000000" +
+		"0100000000000000000000000000000000000000000000000000000000000000" +
+		"e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800" +
+		"5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157" +
+		"ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"
+)
+
+// weak reports a public key that no honest peer has: a coordinate that is
+// not reduced below the field prime, or a point of low order. Anyone can
+// forge a signature for a low-order signing key, and anyone can read what is
+// sealed to a low-order encryption key. In a signing key the top bit is the
+// sign of x and no part of the coordinate, so top masks it off.
+//
+// This compares bytes and is no point validation. A signing key that passes
+// may still be off the curve. ed25519.Verify decides that, and no signature
+// verifies against such a key.
+func weak(key []byte, lowOrder string, top byte) bool {
+	k := slices.Clone(key)
+	k[31] &= top
+	slices.Reverse(k) // most significant byte first, to compare as numbers
+	prime, _ := hex.DecodeString(fieldPrime)
+	slices.Reverse(prime)
+	if bytes.Compare(k, prime) >= 0 {
+		return true
+	}
+	slices.Reverse(k)
+	for i := 0; i < len(lowOrder); i += 64 {
+		if hex.EncodeToString(k) == lowOrder[i:i+64] {
+			return true
+		}
+	}
+	return false
+}
+
 func decode(s string) ([]byte, bool) {
 	// Go's decoder ignores CR/LF even in strict mode.
 	raw, err := b64.DecodeString(s)
@@ -102,7 +147,7 @@ func parseAddress(s string) (ed25519.PublicKey, hpke.PublicKey, error) {
 		return nil, nil, ErrAddress
 	}
 	raw, ok := decode(s[4:])
-	if !ok || len(raw) != 64 || allZero(raw[:32]) || allZero(raw[32:]) {
+	if !ok || len(raw) != 64 || weak(raw[:32], lowOrderY, 0x7f) || weak(raw[32:], lowOrderU, 0xff) {
 		return nil, nil, ErrAddress
 	}
 	box, err := kem.NewPublicKey(raw[32:])

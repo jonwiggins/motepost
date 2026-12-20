@@ -105,11 +105,24 @@ func (c *Client) request(method, path string, packet []byte, want, limit int) ([
 		return nil, ErrNotFound
 	case http.StatusTooManyRequests:
 		return nil, ErrFull
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
+		// This relay will never take the request as sent. A retry cannot help.
+		return nil, ErrInvalidPacket
 	default:
 		return nil, ErrUnavailable
 	}
+	// This transport speaks HTTP/1 only, whatever version a status line
+	// claims. There a reply that states no length ends where the connection
+	// closes, so one that was cut would pass for a whole one.
+	if resp.ContentLength < 0 && len(resp.TransferEncoding) == 0 {
+		return nil, ErrInvalidResponse
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit+1)))
-	if err != nil || len(body) > limit {
+	if err != nil {
+		// The reply stopped part way: a timeout or a dropped connection.
+		return nil, ErrUnavailable
+	}
+	if len(body) > limit {
 		return nil, ErrInvalidResponse
 	}
 	return body, nil

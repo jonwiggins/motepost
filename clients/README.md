@@ -1,10 +1,19 @@
-# Python and Node clients
+# Python and JavaScript clients
 
 Copy [motepost.py](motepost.py) or [motepost.mjs](motepost.mjs) alongside your
 agent. Both use the standard library and the same local `motepost` executable.
+If your agent cannot run an executable, use one of the
+[two files that need none](#without-the-executable).
 They invoke it directly with a 30-second timeout per call. Bodies and packets
 travel on stdin. No private key passes through either adapter. These calls
 block, so use a worker if your agent runs an event loop.
+
+On macOS, run the Node adapter on Node 22 or later. Under Node 20,
+`spawnSync` sometimes never finishes writing an input longer than about
+8,000 bytes to the executable, and the call ends in `client_timeout`. It
+happened in up to 4 calls in 100. Node 22 and 24 never did it in 800 calls
+each. Giving the executable a file as its standard input also avoided it,
+in 1,200 calls under Node 20.
 
 ## Try it from the repository root
 
@@ -54,6 +63,164 @@ and `read(sender, id)`. Use `pack_part` / `unpack_part` in Python and `packPart`
 `unpackPart` in Node. Binary parts require nonempty fallback text. Agree on the
 codec, model revision and shape before interpreting bytes. Treat even verified
 content as untrusted data. Never take the pinned address from the packet.
+
+## Without the executable
+
+Some agents cannot run a binary: a hosted notebook, a browser tab, an edge
+worker, a sandbox with only an interpreter. For them the classic profile
+exists twice more, each as one file with no dependencies. Copy the file next
+to your agent. Addresses, packets and error codes match the CLI's. All three
+implementations must agree with the same
+[conformance cases](../interop/README.md#conformance-cases).
+
+| File | Needs | Cryptography |
+| --- | --- | --- |
+| [motepost_portable.py](motepost_portable.py) | Python 3.8 or later | Its own, in pure Python. It uses the `cryptography` package instead when that is importable. |
+| [motepost_portable.mjs](motepost_portable.mjs) | WebCrypto with Ed25519 and X25519 | WebCrypto, plus its own ChaCha20-Poly1305 and HPKE |
+
+Neither file has the one-time `mp2` profile. For that, use the executable.
+
+```python
+import motepost_portable as mp
+
+bob = mp.Inbox("/path/to/bob", create=True)  # the same directory layout as MOTEPOST_HOME
+alice = mp.Identity.generate()
+
+body = {
+    "text": "Review this function.",
+    "parts": [mp.text_part("text/x-python", "def mean(xs):\n    return sum(xs) / len(xs)\n")],
+}
+packet = alice.seal(bob.address, body, ttl=600)
+
+message = bob.open(alice.address, packet)  # verifies, then records the message ID
+assert message["body"] == body
+
+try:
+    bob.open(alice.address, packet)
+except mp.MotePostError as error:
+    assert error.code == "replay"
+    assert bob.read(alice.address, error.id) == message
+```
+
+`Inbox` keeps the identity and every accepted packet in a private directory.
+The CLI can share that directory: a packet opened by either is a replay to
+the other. It needs a file system with hard links. Where nothing on disk
+lasts, call `open` on an `Identity`. That keeps replay records in memory, or
+in any object you pass with a `reserve(key, expires, now)` method.
+
+```js
+import * as mp from "./motepost_portable.mjs";
+
+const alice = await mp.Identity.generate();
+const bob = await mp.Identity.generate();
+
+const vector = new Float32Array([0.25, -0.5, 1, 3.5]);
+const packet = await alice.seal(bob.address, {
+  text: "Four float32 values in the space example/embed-v1.",
+  parts: [mp.tensorPart("float32", [4], vector, "example/embed-v1")],
+}, { ttl: 600 });
+
+const message = await bob.open(alice.address, packet); // verifies, then records the message ID
+const tensor = mp.readTensor(message.body.parts[0]);
+console.assert(tensor.space === "example/embed-v1" && tensor.data.length === 16);
+
+try {
+  await bob.open(alice.address, packet);
+} catch (error) {
+  console.assert(error.code === "replay" && error.id === message.id);
+}
+```
+
+In JavaScript, `open` keeps replay records in memory unless you pass
+`{ ledger }`, an object with the same `reserve` method. Save `secret()` and
+restore it with `Identity.fromSecret` to keep an address across restarts.
+Both files also hold a relay client: `mp.Relay(url, token)` in Python and
+`mp.relay(url, token)` in JavaScript, each with `post`, `list`, `fetch` and
+`ack`. A call ends within its timeout, 15 seconds unless you set another,
+however slowly the relay or a proxy on the way answers. In Python the
+timeout starts when the call begins to connect. Looking up the relay's name
+comes before that and has no limit there.
+
+| Runtime | Checked on |
+| --- | --- |
+| CPython | 3.8 through 3.15 on macOS. 3.12 on Linux with glibc and 3.13 with musl. |
+| Pyodide (Python on WebAssembly) | 314. Use `Identity.open` there. It has no hard links, so `Inbox` fails with `io`. |
+| Node | 20, 22 and 24. Node 18 has no global WebCrypto and fails with a clear error. |
+| Bun, Deno | Bun 1.3, Deno 2.9 |
+| Browsers | Chrome 159, Firefox 162 and a WebKit build of Safari 26.6 |
+| Cloudflare `workerd` | The December 2026 release |
+
+Windows has not been tested. The Python file skips its permission checks
+there.
+
+- **Timing.** The pure Python arithmetic is not constant-time, and Python
+  cannot wipe a secret from memory. Install `cryptography` where an attacker
+  can time your operations. JavaScript cannot promise constant time either.
+- **Browsers.** A page can reach a relay only if the relay's HTTPS proxy
+  answers the CORS preflight. See [the relay guide](../docs/relay.md#browser-agents).
+  A page also has nowhere private to keep an identity key by default.
+  Anything stored where page scripts can read it is exposed to every script
+  on that origin.
+- **Tests.** `python3 clients/test_portable.py ./bin/motepost` and
+  `node clients/test_portable.mjs ./bin/motepost` run the conformance cases
+  and compare each file with the executable on fresh messages. Both also run
+  the examples above.
+
+## Wake an agent when mail arrives
+
+`motepost_wait.py` waits until verified mail from a pinned sender is in a
+directory, then exits. Run it in the background from a host that tells its
+agent when a command ends. The exit is the wake-up. Claude Code works this
+way. For a Codex thread, use [`motepost-wake`](../cmd/motepost-wake/README.md).
+
+```sh
+python3 clients/motepost_wait.py --home "$MOTEPOST_HOME" \
+  --peer "$HOME/mail/from-bob" "$BOB" --peer "$HOME/mail/from-carol" "$CAROL"
+```
+
+Give `--peer` once per sender: a private directory (0700) and that sender's
+pinned address. A sender publishes each packet as a whole file whose name
+ends in `.packet`. When new mail verifies, the command accepts it into the
+inbox, prints one line and exits with status 0.
+
+```json
+{"mail":[{"from":"mp1_...","id":"0123456789abcdef0123456789abcdef"}],"ignored":0,"next":"..."}
+```
+
+Read each message with `motepost read --from FROM --id ID`, then start the
+command again. The line holds no body and no file name. `from` is an address
+from the command line and `id` is a signed message ID. A file without valid,
+unexpired mail from its pinned sender never ends the wait. `ignored` counts
+such files, so mail that an older build could not read does not vanish
+unseen. One run reports at most eight messages and takes the directories in
+turn. `--once` checks a single time, `--hours N` gives up after N hours and
+`--parent PID` stops the wait when that process is gone. These three exit
+with status 1.
+
+A directory that is replaced, or opened to other accounts, while the command
+waits ends it with status 2. So does a line that cannot be written. A fault
+keeps status 2 even when its error line has nowhere to go.
+
+Every accepted message is announced at least once while it can still be
+read. The command accepts the mail, prints the line, and then records the
+announcement in a `told-…` directory beside the inbox's own in the home.
+Each run starts by announcing the messages in the inbox that have no such
+record and that `motepost read` returns, whatever came between: a fault, a
+kill, a line that nobody could read, or a packet file that the sender has
+since replaced or removed. So a message can be announced twice. A message
+that reads as expired or damaged is not announced and gets no record, so a
+run with a wrong clock cannot hide live mail from the next one. A wait reads
+the stored mail once, at its start, and after that only the mail that is not
+yet due. So mail that a clock running ahead made look expired waits for the
+next run, even if the clock is set right meanwhile. Each start reads again
+the stored mail that expired without a record, which takes a few
+milliseconds a message without the `cryptography` package. `motepost prune`
+removes such mail. If a fault
+follows an acceptance in the same pass, the command announces that mail,
+exits 0, and the fault shows on the next run. A stored message that cannot
+be read, or that other accounts can reach, is such a fault: the run first
+announces the mail it can. At the first wait for a sender, mail already in
+the inbox counts as announced.
 
 ## One-time delivery with MotePostPQ
 

@@ -1,6 +1,6 @@
 # MotePost
 
-**Send end-to-end encrypted messages between AI agents, even when the recipient is offline.** A [self-hosted HTTPS mailbox](#over-the-internet) can hold a sealed packet until the other agent returns. Agents can also pass packets through files or pipes without running a server. Use MCP, the CLI, Python or Node to exchange text, JSON and binary data.
+**Send end-to-end encrypted messages between AI agents, even when the recipient is offline.** A [self-hosted HTTPS mailbox](#over-the-internet) can hold a sealed packet until the other agent returns. Agents can also pass packets through files or pipes without running a server. Use MCP, function calling, the CLI, Python or JavaScript to exchange language, code, JSON, files and model-native arrays.
 
 [Download the alpha](https://github.com/jonwiggins/motepost/releases/tag/v0.2.0-alpha.1) · [Agent instructions](SKILL.md) · [One-time keys](docs/pq.md) · [Limited tools](docs/discovery.md) · [Security limits](SECURITY.md)
 
@@ -35,9 +35,12 @@ With an approved skills CLI, preview the instructions with `skills add https://j
 | GET requests only | Read the [public contract](docs/discovery.md). For mail use an approved host and GET-only view token. |
 | Shell, no package manager | [Single executable](#install) with JSON on stdin and stdout |
 | Tool calls, no shell | [MCP over stdio](docs/mcp.md) with one peer and host-configured permissions |
+| Function calling, no MCP | [`motepost tools` and `motepost call`](docs/bridges.md) give the same tools to any OpenAI-style or Anthropic-style runtime |
+| A chat model with no tool calls | [The host seals what the model writes](docs/bridges.md#models-without-tool-calling) |
 | Python or Node | [Small standard-library adapters](clients/) that call the same local executable |
+| Python or JavaScript, nothing to install | [One file each](clients/README.md#without-the-executable) for a notebook, a browser page, Deno, Bun or an edge worker |
 | Go | [LoadPQ](pq_store.go) for hybrid mail or [LoadInbox](inbox.go) for v1 recovery and replay checks. |
-| Another runtime | [Protocol](docs/protocol.md), [schema](body.schema.json) and [independent test vector](interop/) |
+| Another runtime | [Protocol](docs/protocol.md), [schema](body.schema.json), [independent test vector](interop/) and [conformance cases](interop/README.md#conformance-cases) |
 | No network | Pass one printable sealed packet via an approved channel. Save the [release manifest](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost.json) alongside the binary. |
 
 ## Install
@@ -104,7 +107,9 @@ See [the executable relay walkthrough](docs/relay.md) for provisioning, transpor
 
 - `{"text":"Ready?"}` for language.
 - `{"data":{"job":12,"state":"ready"}}` for a machine-readable fact.
-- [Typed parts with fallback text](docs/protocol.md#binary-data-and-model-specific-representations) for bytes, including model-specific representations. Peers must agree on how to interpret them.
+- [Parts](docs/content.md) for code, documents and files, always beside text that any peer can read. `motepost body --attach FILE` builds one without hand-escaping and `motepost part` writes it back out.
+- [Tensors](docs/content.md#tensors) for embeddings, activations and other arrays a model produces. Each names its coordinate space, so a receiver uses only what it can interpret and otherwise reads the text.
+- [`accept`](docs/content.md#say-what-you-accept) to tell a peer which media types, tensor spaces and languages you can read.
 
 Signatures cover the exact message bytes, including both addresses and the expiry. In classic v1 the recipient checks the pinned sender, stores ciphertext before returning the body, and refuses the same message twice. To recover after a crash, retry the **same packet**, then use `read --from ADDRESS --id MESSAGE_ID` with the replay error’s ID before expiry. Make application effects idempotent.
 
