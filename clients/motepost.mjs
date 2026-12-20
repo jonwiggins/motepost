@@ -88,6 +88,16 @@ export class MotePost extends LocalClient {
     return run(this, ["init"]).address;
   }
 
+  address() {
+    return run(this, ["address"]).address;
+  }
+
+  sealId(to, body, ttl) {
+    const args = ["seal", "--to", to, "--format", "json", ...ttlFlags(ttl)];
+    const { packet, message_id: id } = run(this, args, encode(body));
+    return { packet, id };
+  }
+
   seal(to, body, ttl) {
     return run(this, ["seal", "--to", to, ...ttlFlags(ttl)], encode(body), true);
   }
@@ -105,6 +115,17 @@ export class MotePost extends LocalClient {
 export class MotePostPQ extends LocalClient {
   init() {
     return run(this, ["pq", "init"]).address;
+  }
+
+  address() {
+    return run(this, ["pq", "address"]).address;
+  }
+
+  sealId(recipient, body, offerFile, ttl) {
+    if (typeof offerFile !== "string" || !offerFile) throw new TypeError("Expected an offer file path");
+    const args = ["pq", "seal", "--to", recipient, "--offer", offerFile, "--format", "json", ...ttlFlags(ttl)];
+    const { packet, message_id: id } = run(this, args, encode(body));
+    return { packet, id };
   }
 
   offer(sender, ttl) {

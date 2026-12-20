@@ -1,5 +1,7 @@
 """Register a per-login MotePost watcher on macOS. No startup file at login."""
 import argparse
+import errno
+import hashlib
 import os
 from pathlib import Path
 import plistlib
@@ -9,20 +11,48 @@ import tempfile
 import uuid
 
 
-def main():
+def label(thread, peer=None):
+    name = f"io.github.jonwiggins.motepost.wake.{thread}"
+    if peer is None:
+        return name  # original thread-wide registration
+    digest = hashlib.sha256(peer.encode("ascii")).hexdigest()
+    return f"{name}.{digest[:32]}"
+
+
+def sender(address):
+    # A 64-byte address has four possible final base64url characters.
+    # The watcher checks both keys and verifies mail against the full pin.
+    if not re.fullmatch(r"mp1_[A-Za-z0-9_-]{85}[AQgw]", address):
+        raise argparse.ArgumentTypeError("use an independently pinned mp1_ address")
+    return address
+
+
+def registered(target):
+    result = subprocess.run(["/bin/launchctl", "print", target], capture_output=True)
+    if result.returncode in (113, errno.ESRCH):  # service not found
+        return False
+    result.check_returncode()  # a failed query is not permission to replace a job
+    return True
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
     start = actions.add_parser("start")
-    for cmd in (start, actions.add_parser("status"), actions.add_parser("stop")):
+    start.add_argument("--thread", type=uuid.UUID, required=True)
+    start.add_argument("--from", dest="peer", type=sender, required=True)
+    for cmd in (actions.add_parser("status"), actions.add_parser("stop")):
         cmd.add_argument("--thread", type=uuid.UUID, required=True)
+        target = cmd.add_mutually_exclusive_group()
+        target.add_argument("--from", dest="peer", type=sender, help="select the watcher for this pinned sender")
+        target.add_argument("--legacy", action="store_true", help="select only the old thread-wide job (default)")
     for key in ("binary", "codex", "home", "drop"):
         start.add_argument("--" + key, type=Path, required=True)
-    start.add_argument("--from", dest="peer", required=True)
     start.add_argument("--hourly", type=int, default=6)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     domain = f"gui/{os.getuid()}"
-    label = f"io.github.jonwiggins.motepost.wake.{args.thread}"
-    target = f"{domain}/{label}"
+    name = label(args.thread, args.peer)
+    target = f"{domain}/{name}"
     if args.action != "start":
         action = "print" if args.action == "status" else "bootout"
         subprocess.run(["/bin/launchctl", action, target], check=True)
@@ -37,10 +67,14 @@ def main():
     for binary in (args.binary, args.codex):
         if not binary.is_absolute() or not binary.is_file() or not os.access(binary, os.X_OK):
             parser.error("supply absolute executable paths")
-    if not re.fullmatch(r"mp1_[A-Za-z0-9_-]{86}", args.peer) or not 1 <= args.hourly <= 60:
-        parser.error("use a pinned mp1_ peer and an hourly budget of 1–60")
+    if not 1 <= args.hourly <= 60:
+        parser.error("use an hourly budget of 1–60")
+    if registered(f"{domain}/{label(args.thread)}"):
+        parser.error("inspect and stop the thread-wide job with status and stop --thread UUID --legacy before migrating")
+    if registered(target):
+        parser.error("watcher already registered, use stop --thread UUID --from PEER before changing its settings")
     job = {
-        "Label": label,
+        "Label": name,
         "ProgramArguments": [
             str(args.binary), "--home", str(args.home), "--drop", str(args.drop),
             "--from", args.peer, "--thread", str(args.thread), "--codex", str(args.codex),
@@ -53,15 +87,18 @@ def main():
         "ThrottleInterval": 10,
         "ProcessType": "Background",
         "Umask": 0o077,
-        "StandardOutPath": str(args.home / "wake.log"),
-        "StandardErrorPath": str(args.home / "wake.err"),
+        "StandardOutPath": str(args.home / f"{name}.log"),
+        "StandardErrorPath": str(args.home / f"{name}.err"),
     }
-    # Store the job outside ~/Library/LaunchAgents. launchd forgets it on logout.
-    path = args.home / f"{label}.plist"
-    with tempfile.NamedTemporaryFile(dir=args.home, delete=False) as f:
-        plistlib.dump(job, f)
-    os.replace(f.name, path)
-    subprocess.run(["/bin/launchctl", "bootstrap", domain, str(path)], check=True)
+    # Even simultaneous starts must never overwrite a loaded job's file.
+    f = tempfile.NamedTemporaryFile(dir=args.home, prefix=name + ".", suffix=".plist", delete=False)
+    try:
+        with f:
+            plistlib.dump(job, f)
+        subprocess.run(["/bin/launchctl", "bootstrap", domain, f.name], check=True)
+    except Exception:
+        os.unlink(f.name)
+        raise
     print(target)
 
 

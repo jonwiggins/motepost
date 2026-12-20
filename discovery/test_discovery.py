@@ -48,7 +48,7 @@ class Discovery(unittest.TestCase):
         page = Page()
         routes = INDEX["routes"]
         self.assertEqual(INDEX["format"], "motepost.discovery/1")
-        self.assertEqual(set(routes), {"get", "mcp", "shell", "files", "none"})
+        self.assertEqual(set(routes), {"get", "mcp", "shell", "files", "none", "portable", "functions"})
         self.assertCountEqual(routes, page.ids)
         self.assertCountEqual(routes, [s[1:] for s in page.links if s.startswith("#")])
         self.assertFalse(page.active)
@@ -84,7 +84,17 @@ class Discovery(unittest.TestCase):
             self.assertIn(index_path, page.links)
             self.assertIn("llms.txt", page.links)
             sitemap = ET.parse(site / "sitemap.xml")
-            self.assertEqual([loc.text for loc in sitemap.findall(".//{*}loc")], [base])
+            self.assertEqual([loc.text for loc in sitemap.findall(".//{*}loc")], [base, base + "try/"])
+            self.assertIn("try/", page.links)
+            self.assertFalse((mirror / "try").exists())
+            self.assertIn("connect-src 'none'", (site / "try/index.html").read_text())
+            for name, item in INDEX["clients"].items():
+                path = item["path"]
+                self.assertFalse((mirror / path).exists())
+                self.assertEqual(hashlib.sha256((site / path).read_bytes()).hexdigest(), item["sha256"])
+                if name in ("python", "javascript"):
+                    self.assertEqual(item["profiles"], [1])
+                    self.assertIn(path, page.links)
 
             index = site / index_path
             self.assertEqual(index.read_bytes(), (mirror / index_path).read_bytes())
@@ -108,10 +118,11 @@ class Discovery(unittest.TestCase):
                     self.assertEqual(entry.external_attr >> 16, 0o100644)
                     self.assertNotIn("..", Path(entry.filename).parts)
                     self.assertFalse(Path(entry.filename).is_absolute())
-                    self.assertNotIn(Path(entry.filename).suffix, {".token", ".key", ".packet", ".zip"})
+                    self.assertIn(Path(entry.filename).suffix, {"", ".md", ".json", ".html", ".txt"})
 
     def test_links(self):
         tag = INDEX["tag"]
+        self.assertEqual(json.loads((ROOT / "mcpb/manifest.json").read_bytes())["version"], tag[1:])
         cli = (ROOT / "cmd/motepost/main.go").read_text(encoding="utf-8")
         self.assertIn(f'const version = "{tag[1:]}"', cli)
         src = f"https://raw.githubusercontent.com/jonwiggins/motepost/{tag}/"
@@ -120,6 +131,7 @@ class Discovery(unittest.TestCase):
         expected = {
             "contract": release + "motepost.json",
             "checksums": release + "SHA256SUMS",
+            "mcp_bundle": release + "motepost.mcpb",
         }
         self.assertEqual(INDEX["release"], expected)
         external = {*expected.values(), f"{REPO}/releases/tag/{tag}"}

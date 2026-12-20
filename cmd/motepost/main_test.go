@@ -45,7 +45,9 @@ func TestCommands(t *testing.T) {
 	if v := execute(t, "", "demo"); !strings.Contains(v, `"ok":true`) {
 		t.Fatal(v)
 	}
-	if v := execute(t, "", "describe"); !strings.Contains(v, `"body_schema"`) {
+	if v := execute(t, "", "describe"); !strings.Contains(v, `"body_schema"`) ||
+		!strings.Contains(v, "https://jonwiggins.github.io/motepost/discovery/motepost.json") ||
+		!strings.Contains(v, `"tag":"v`+version+`"`) {
 		t.Fatal(v)
 	}
 	// address reports an identity and never makes one. A wrong home must

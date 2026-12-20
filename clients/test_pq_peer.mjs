@@ -7,6 +7,7 @@ const { home, binary, alice, issue, offerFile, packet, url, read, write } =
   JSON.parse(readFileSync(0, "utf8"));
 const client = new MotePostPQ(home, binary);
 const bob = client.init();
+assert.equal(client.address(), bob);
 assert.equal(client.read, undefined);
 
 if (issue) {
@@ -29,8 +30,8 @@ if (issue) {
   assert.equal(offer.peer, bob);
   const body = { reply_to: msg.id, data: { ok: true } };
   assert.throws(() => client.seal(alice, body), TypeError);
-  const reply = client.seal(alice, body, offerFile, 60);
+  const { packet: reply, id: sent } = client.sealId(alice, body, offerFile, 60);
   assert.throws(() => client.seal(alice, body, offerFile), spent);
   const result = url ? { handle: client.relay(url, write).post(reply) } : { packet: reply };
-  process.stdout.write(JSON.stringify({ id: msg.id, ...result }));
+  process.stdout.write(JSON.stringify({ id: msg.id, sent, ...result }));
 }

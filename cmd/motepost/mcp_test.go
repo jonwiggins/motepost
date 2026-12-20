@@ -428,6 +428,9 @@ func TestPQMCPOffline(t *testing.T) {
 		opened[2].Result.Value.Error.Code != "spent" || opened[3].Error.Code != -32602 {
 		t.Fatal("PQ open must consume the key exactly once")
 	}
+	if !mp.ValidID(sent[2].Result.Value.Sealed) || sent[2].Result.Value.Sealed != opened[1].Result.Value.ID {
+		t.Fatal("PQ MCP sender ID does not match opened message")
+	}
 }
 
 func TestPQMCPRoutes(t *testing.T) {

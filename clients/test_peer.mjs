@@ -5,6 +5,7 @@ import { MotePost, MotePostError, packPart, unpackPart } from "./motepost.mjs";
 
 const { home, binary, alice, bob, packet, url, write, read } = JSON.parse(readFileSync(0, "utf8"));
 const client = new MotePost(home, binary);
+assert.equal(client.address(), bob);
 assert.equal(client.init(), bob);
 
 const inbox = url && client.relay(url, read);
@@ -36,10 +37,10 @@ assert.throws(() => client.open(alice, incoming),
 assert.deepEqual(client.read(alice, msg.id), msg);
 if (inbox) assert.equal(inbox.ack(handle), handle);
 
-const reply = client.seal(alice, {
+const { packet: reply, id: sent } = client.sealId(alice, {
   text: "Received ✓",
   reply_to: msg.id,
   parts: [packPart(part.type, unpackPart(part).reverse(), part.meta)],
 });
 const result = url ? { handle: client.relay(url, write).post(reply) } : { packet: reply };
-process.stdout.write(JSON.stringify({ id: msg.id, ...result }));
+process.stdout.write(JSON.stringify({ id: msg.id, sent, ...result }));

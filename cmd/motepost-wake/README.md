@@ -30,19 +30,45 @@ python3 cmd/motepost-wake/macos.py start \
 
 This registers a per-login job. It checks existing files immediately, listens
 for directory changes and checks again every minute in case an event was
-missed. The Mac needs to be awake. The job ends on logout. Inspect or stop it
-from the same login with the same UUID.
+missed. The Mac needs to be awake. The job ends on logout.
+
+For a second sender on the same thread, repeat `start` with a separate private
+`DROP` and an independently verified `PEER`. Each job uses the thread UUID and
+the first 32 hex digits of the SHA-256 hash of the full sender address in
+its label. The watcher verifies mail against the entire pinned address. Each
+sender has a separate hourly budget, so two jobs with `--hourly 6` can make
+up to twelve attempts per hour.
+
+Inspect or stop one sender's job from the same login. A second `start` for
+the same thread and sender refuses to replace a loaded job.
 
 ```sh
-python3 cmd/motepost-wake/macos.py status --thread "$CODEX_THREAD_ID"
-python3 cmd/motepost-wake/macos.py stop --thread "$CODEX_THREAD_ID"
+python3 cmd/motepost-wake/macos.py status --thread "$CODEX_THREAD_ID" --from "$PEER"
+python3 cmd/motepost-wake/macos.py stop --thread "$CODEX_THREAD_ID" --from "$PEER"
 ```
 
 Stopping prevents future checks. Already queued notices, packets, replay
-state, the job description and logs remain in place. To change settings,
-stop the existing job first. On Linux or macOS, a host scheduler can run
-the binary once per check with the same flags except `--binary`. The macOS
-helper writes statuses to `wake.log` and errors to `wake.err` under the home.
+state, job descriptions and logs remain in place. The helper prints the
+launchd target on success. Its last path component is the label. Look under
+the home for `<label>.log`, `<label>.err` and a private `<label>.*.plist` per
+registration. On Linux or macOS, a host scheduler can run the binary once
+per check with the same flags except `--binary`.
+
+### Migrate a thread-wide job
+
+If an older job still owns this thread, `start` refuses to register any
+sender until you stop it. Inspect the old job and save its settings first.
+
+```sh
+python3 cmd/motepost-wake/macos.py status --thread "$CODEX_THREAD_ID" --legacy
+python3 cmd/motepost-wake/macos.py stop --thread "$CODEX_THREAD_ID" --legacy
+```
+
+Run `start` for the original sender with the same home, drop, pin and thread
+to keep its pending notices and budget. Then add other senders. The original
+`status` and `stop` forms with only `--thread` still select the legacy job
+exclusively. To test registration offline, run
+`python3 -B cmd/motepost-wake/test_macos.py`.
 
 ## Delivery contract
 

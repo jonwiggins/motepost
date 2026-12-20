@@ -128,6 +128,11 @@ func compose(f map[string]string) (any, error) {
 		}
 		return nil, err
 	}
+	// At the exact limit, the usual trailing newline would make the
+	// output too large to pipe into either profile's seal or send.
+	if len(raw) == mp.MaxBody {
+		return raw, nil
+	}
 	return jsontext.Value(raw), nil
 }
 

@@ -6,6 +6,23 @@ startup. Tools cannot change the configuration. Use a different process per peer
 The default profile has a recoverable inbox. The [PQ profile](#one-time-pq-delivery)
 uses a separate identity and consumes a decryption key on each successful open.
 
+## Install the offline bundle
+
+A host with Node 22 or later and MCP bundle support can install
+[`motepost.mcpb`](https://github.com/jonwiggins/motepost/releases/download/v0.3.0-alpha.1/motepost.mcpb)
+after verifying the publisher and SHA-256. This unsigned experimental bundle
+includes the Go executable for macOS, Linux and Windows on x64 and arm64.
+It needs no package install or network transport during use.
+
+1. Provision a private identity outside the bundle with `motepost init` or
+   `motepost pq init`. For an existing home, check `motepost address` or
+   `motepost pq address`. No identity is created by the launcher.
+2. In the host settings, select that private directory and enter the
+   independently verified public address of one peer in the same profile.
+3. Inspect `tools/list`. A classic peer gets `seal`, `open` and `read`.
+   A PQ peer gets `offer` and `open`. A PQ sender with an offer file or
+   any host using a relay must use the direct configuration below.
+
 ## Configure the host
 
 Run `motepost init` once with a private `MOTEPOST_HOME`. Verify the other
@@ -87,10 +104,9 @@ approved channel. The other endpoint calls `open` with that packet. A
 `send` call instead posts to the fixed relay and returns a relay ID. Both
 operations use the default 24-hour lifetime. Each new call makes a new message.
 
-Under the default profile both results also carry `message_id`, the signed
+For either profile the two results also carry `message_id`, the signed
 ID that a reply names in `reply_to`. Keep it to match the reply. The packet
-cannot give it back, since only the peer can open it. The one-time profile
-does not report it yet.
+cannot give it back, since only the peer can open it.
 
 [Tool results](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 include JSON in both `structuredContent` and a text content block. Check

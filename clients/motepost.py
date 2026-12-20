@@ -87,6 +87,16 @@ class MotePost(_LocalClient):
     def init(self):
         return self._run("init")["address"]
 
+    def address(self):
+        """Read an existing address without provisioning a new identity."""
+        return self._run("address")["address"]
+
+    def seal_id(self, to, body, ttl=None):
+        result = self._run(
+            "seal", "--to", to, "--format", "json", *_ttl(ttl), payload=_json(body)
+        )
+        return result["packet"], result["message_id"]
+
     def seal(self, to, body, ttl=None):
         return self._run(
             "seal", "--to", to, *_ttl(ttl), payload=_json(body), packet=True
@@ -104,6 +114,17 @@ class MotePostPQ(_LocalClient):
 
     def init(self):
         return self._run("pq", "init")["address"]
+
+    def address(self):
+        return self._run("pq", "address")["address"]
+
+    def seal_id(self, recipient, body, offer_file, ttl=None):
+        """Return the ciphertext and signed ID in one use of the offer."""
+        result = self._run(
+            "pq", "seal", "--to", recipient, "--offer", os.fspath(offer_file),
+            "--format", "json", *_ttl(ttl), payload=_json(body),
+        )
+        return result["packet"], result["message_id"]
 
     def offer(self, sender, ttl=None):
         return self._run("pq", "offer", "--for", sender, *_ttl(ttl))

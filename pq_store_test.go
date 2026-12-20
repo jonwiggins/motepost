@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -158,6 +159,37 @@ func TestPQVerifyBeforeConsume(t *testing.T) {
 	pqLoad(t, filepath.Dir(b.dir), false)
 }
 
+// Exercise the Windows retry policy on every platform, including both
+// outcomes of a race and a denial that never clears.
+func TestPQWindowsFileOp(t *testing.T) {
+	sharing := &os.LinkError{Op: "rename", Err: syscall.Errno(32)}
+	denied := &os.PathError{Op: "open", Err: syscall.Errno(5)}
+	for _, last := range []error{nil, os.ErrNotExist, ErrPrivate} {
+		calls := 0
+		err := windowsPQFileOp(func() error {
+			calls++
+			switch calls {
+			case 1:
+				return sharing
+			case 2:
+				return denied
+			}
+			return last
+		})
+		if calls != 3 || err != last {
+			t.Fatalf("after contention: got %v after %d calls, want %v after 3", err, calls, last)
+		}
+	}
+	calls := 0
+	err := windowsPQFileOp(func() error {
+		calls++
+		return denied
+	})
+	if calls != 8 || spentIfAbsent(err) != denied {
+		t.Fatalf("persistent denial: got %v after %d calls", err, calls)
+	}
+}
+
 func TestPQOpenAcrossProcesses(t *testing.T) {
 	const env = "MOTEPOST_TEST_CONCURRENT_PQ_OPEN"
 	if home := os.Getenv(env); home != "" {
@@ -202,6 +234,9 @@ func TestPQOpenAcrossProcesses(t *testing.T) {
 	wg.Wait()
 	if wins.Load() != 1 {
 		t.Fatalf("successful subprocesses %d", wins.Load())
+	}
+	if files, err := os.ReadDir(b.dir); err != nil || len(files) != 0 {
+		t.Fatalf("file left after successful open: %v %v", files, err)
 	}
 }
 

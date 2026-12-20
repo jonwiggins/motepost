@@ -21,7 +21,17 @@ func TestPQCLI(t *testing.T) {
 		t.Setenv("MOTEPOST_HOME", filepath.Join(tmp, who))
 		return execute(t, stdin, append([]string{"pq"}, args...)...)
 	}
+	t.Setenv("MOTEPOST_HOME", filepath.Join(tmp, "a"))
+	if _, err := run([]string{"pq", "address"}, strings.NewReader("")); classify(err).Code != "not_initialized" {
+		t.Fatal("pq address unexpectedly initialized an identity", err)
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "a")); !os.IsNotExist(err) {
+		t.Fatal("address created a home")
+	}
 	a := field(t, act("a", "", "init"), "address")
+	if field(t, act("a", "", "address"), "address") != a {
+		t.Fatal("address mismatch")
+	}
 	b := field(t, act("b", "", "init"), "address")
 	if a == b || !mp.ValidPQAddress(b) {
 		t.Fatal("unexpected identity")
@@ -38,8 +48,16 @@ func TestPQCLI(t *testing.T) {
 	if err := os.WriteFile(path, []byte(offer), 0600); err != nil {
 		t.Fatal(err)
 	}
-	p := act("a", `{"text":"one"}`, "seal", "--to", b, "--offer", path)
+	t.Setenv("MOTEPOST_HOME", filepath.Join(tmp, "a"))
+	if _, err := run([]string{"pq", "seal", "--to", b, "--offer", path, "--format", "wrong"}, strings.NewReader(`{"text":"one"}`)); classify(err).Code != "usage" {
+		t.Fatal("incorrect format accepted", err)
+	}
+	sealed := act("a", `{"text":"one"}`, "seal", "--to", b, "--offer", path, "--format", "json")
+	p := field(t, sealed, "packet")
 	received := act("b", p, "open", "--from", a)
+	if field(t, sealed, "message_id") != field(t, received, "id") {
+		t.Fatal("message ID mismatch")
+	}
 	if field(t, received, "offer_id") != field(t, offer, "id") {
 		t.Fatal("offer mismatch")
 	}
@@ -87,13 +105,14 @@ func TestPQRelayCommands(t *testing.T) {
 	t.Setenv("MOTEPOST_HOME", alice)
 	send := []string{"pq", "send", "--to", b, "--offer", p, "--url", srv.URL, "--token-file", filepath.Join(box, "write.token")}
 	const body = `{"text":"direct"}`
-	rid := field(t, execute(t, body, send...), "id")
+	sent := execute(t, body, send...)
+	rid := field(t, sent, "id")
 	if _, err := run(send, bytes.NewBufferString(body)); classify(err).Code != "spent" {
 		t.Fatal("reuse", err)
 	}
 	t.Setenv("MOTEPOST_HOME", bob)
 	result := execute(t, "", "pq", "receive", "--from", a, "--id", rid, "--url", srv.URL, "--token-file", filepath.Join(box, "view.token"))
-	if field(t, result, "relay_id") != rid || !strings.Contains(result, body) {
+	if field(t, sent, "message_id") != field(t, result, "id") || field(t, result, "relay_id") != rid || !strings.Contains(result, body) {
 		t.Fatal("missing body or relay ID")
 	}
 }

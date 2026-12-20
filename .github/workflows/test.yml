@@ -43,10 +43,7 @@ jobs:
         with:
           node-version: '24'
       - run: go vet ./...
-      # Known gap: two tests of the one-time key store race processes over a
-      # file that another still holds open, which Windows refuses. The loser
-      # fails safely, with a different error than the test expects.
-      - run: go test -skip "TestPQOpenAcrossProcesses|TestPQForgetPruneAndOpenCompete" ./...
+      - run: go test ./...
       - run: go build -trimpath -o bin/motepost.exe ./cmd/motepost
         if: ${{ !cancelled() }}
       - run: bin/motepost.exe demo

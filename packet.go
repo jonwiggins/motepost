@@ -219,6 +219,12 @@ func (i *Identity) SealID(to string, body []byte, ttl int, now time.Time) (packe
 // Verify authenticates before parsing. This stateless primitive allows repeats.
 // Use a durable (recipient, sender, id) reservation before delivering to an agent.
 func (i *Identity) Verify(from, packet string, now time.Time) (*Message, error) {
+	return i.verify(from, packet, "", now)
+}
+
+// A stored packet must match its filename before its timestamps can be
+// used to expire that replay record. A new arrival has no expected ID.
+func (i *Identity) verify(from, packet, expectedID string, now time.Time) (*Message, error) {
 	peer, _, err := parseAddress(from)
 	if err != nil {
 		return nil, err
@@ -246,6 +252,7 @@ func (i *Identity) Verify(from, packet string, now time.Time) (*Message, error) 
 	var m Message
 	if err := json.Unmarshal(raw, &m, strictJSON); err != nil ||
 		m.Version != 1 || !ValidID(m.ID) || m.To != i.Address() || m.From != from ||
+		(expectedID != "" && m.ID != expectedID) ||
 		m.Created <= 0 || m.Expires <= m.Created || m.Expires-m.Created > MaxTTL || !validBody(m.Body) {
 		return nil, ErrPacket
 	}

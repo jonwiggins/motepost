@@ -178,11 +178,7 @@ func (s *Inbox) Read(from, id string, now time.Time) (*Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	m, err := s.Verify(from, string(data), now)
-	if err == nil && m.ID != id {
-		return nil, ErrPacket
-	}
-	return m, err
+	return s.verify(from, string(data), id, now)
 }
 
 // replayGrace is how long a record outlives its message. An open that read

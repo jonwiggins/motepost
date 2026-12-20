@@ -76,7 +76,8 @@ class Interop(unittest.TestCase):
             },
         )
         self.assertEqual(vector["bytes"], "AACAPgAAAL8")
-        packet = self.client.seal(
+        self.assertEqual(self.client.address(), self.alice)
+        packet, sent = self.client.seal_id(
             self.bob,
             {
                 "text": "Probe\n世界 · scores 0.25, -0.5",
@@ -114,6 +115,8 @@ class Interop(unittest.TestCase):
         else:
             incoming = reply["packet"]
         msg = self.client.open(self.bob, incoming)
+        self.assertEqual(reply["id"], sent)
+        self.assertEqual(msg["id"], reply["sent"])
         self.assertEqual(msg["body"]["reply_to"], reply["id"])
         self.assertEqual(msg["body"]["text"], "Received ✓")
         self.assertEqual(unpack_part(msg["body"]["parts"][0]), bytes([42, 0, 255, 251]))
@@ -149,7 +152,8 @@ class Interop(unittest.TestCase):
         path = self.root / "for-alice.json"
         path.write_text(json.dumps(offer), encoding="utf-8")
         body = {"text": "PQ probe ✓"}
-        packet = client.seal(bob, body, path, ttl=60)
+        self.assertEqual(client.address(), alice)
+        packet, sent = client.seal_id(bob, body, path, ttl=60)
         self.assertTrue(packet.startswith("mp2."))
         with self.assertRaises(MotePostError) as reused:
             client.seal(bob, body, path)
@@ -173,6 +177,8 @@ class Interop(unittest.TestCase):
             reply = node(offerFile=str(reply_path), packet=packet)
             incoming = reply["packet"]
         msg = client.open(bob, incoming)
+        self.assertEqual(reply["id"], sent)
+        self.assertEqual(msg["id"], reply["sent"])
         self.assertEqual(msg["body"], {"reply_to": reply["id"], "data": {"ok": True}})
         with self.assertRaises(MotePostError) as reused:
             client.open(bob, incoming)
