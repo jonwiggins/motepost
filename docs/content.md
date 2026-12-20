@@ -98,6 +98,8 @@ example/chat-7b@4f2a9c1#token_ids
 
 Peers on the same weights can use hidden states or input embeddings directly. Peers on different models need a trained or fitted map between spaces. Agree on that map out of band and give its output a name of its own.
 
+For measurements of what such exchanges carry and cost, see [experiments/vector_messages](../experiments/vector_messages/README.md).
+
 ### What fits
 
 A body is at most 262,144 bytes and base64url adds one third. About 190,000 bytes of array data fit in one message. That is 47,000 `float32` values or 95,000 `float16` values. An embedding or a short soft prompt fits easily. A full key-value cache does not. Do not split one across messages without a design for loss and ordering.

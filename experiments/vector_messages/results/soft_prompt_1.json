@@ -1,0 +1,25 @@
+{
+ "format": "motepost.soft-prompt/1",
+ "space": "Qwen/Qwen2.5-0.5B-Instruct@7ae55760#input_embeds",
+ "dtype": "float16",
+ "vectors": 1,
+ "message_tokens": 61,
+ "message_bytes": 292,
+ "steps": 1856,
+ "seconds_to_learn": 587.9,
+ "packet_bytes": 4591,
+ "same_words_as_text_packet_bytes": 1178,
+ "read_back_exactly": true,
+ "questions": [
+  {
+   "question": "Which finding is this?",
+   "from_the_vectors": "The package finding.",
+   "from_the_words": "This finding is related to the issue of not announcing deadlines for mail that arrives during the last sleep before a deadline. The suggested change aims to address this by keeping the capped sleep and scanning once more at"
+  },
+  {
+   "question": "What change is suggested?",
+   "from_the_vectors": "Use more distant points for setting up the source of the sources error. That will close the circle and avoid this problem evenly.",
+   "from_the_words": "The suggested change is to keep the capped sleep and scan once more at the deadline. This would ensure that the loop does not end prematurely due to a lack of scanning or sleep, while still allowing for"
+  }
+ ]
+}

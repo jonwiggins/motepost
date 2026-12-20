@@ -52,5 +52,7 @@ jobs:
         if: ${{ !cancelled() }}
       - run: python clients/test_portable.py bin/motepost.exe
         if: ${{ !cancelled() }}
+      - run: python -B experiments/vector_messages/test_vectors.py
+        if: ${{ !cancelled() }}
       - run: node clients/test_portable.mjs bin/motepost.exe
         if: ${{ !cancelled() }}

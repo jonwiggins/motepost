@@ -1,0 +1,369 @@
+{
+ "format": "motepost.vector-references/1",
+ "sender_revision": "3a05b2dc54700555644dd8392a1dcc74d8275517",
+ "sender_space": "nomic-ai/nomic-embed-text-v1.5#embedding;prefix=none;runtime=lmstudio",
+ "receiver_space": "sentence-transformers/all-MiniLM-L6-v2#embedding;normalized",
+ "runs": {
+  "fitted": {
+   "go_to_0.3": {
+    "n": 69,
+    "top1": 41,
+    "top3": 53,
+    "candidates": 75,
+    "packet_bytes": 195055,
+    "edited": 10,
+    "edited_top1": 6,
+    "edited_lowest_score": 0.544,
+    "first_misses": [
+     {
+      "sent": "packet.go:NewIdentity",
+      "resolved": "packet.go:Identity.Secret",
+      "score": 0.6277
+     },
+     {
+      "sent": "packet.go:ParseIdentity",
+      "resolved": "packet.go:Identity.Secret",
+      "score": 0.6785
+     },
+     {
+      "sent": "packet.go:allZero",
+      "resolved": "body.go:portable",
+      "score": 0.5464
+     },
+     {
+      "sent": "packet.go:weak",
+      "resolved": "body.go:Body.Encode",
+      "score": 0.5891
+     },
+     {
+      "sent": "packet.go:Identity.SealID",
+      "resolved": "packet.go:Identity.Seal",
+      "score": 0.765
+     },
+     {
+      "sent": "inbox.go:stale",
+      "resolved": "inbox.go:Inbox.Prune",
+      "score": 0.5725
+     },
+     {
+      "sent": "inbox.go:Inbox.Prune",
+      "resolved": "pq_store.go:PQ.reserve",
+      "score": 0.6967
+     },
+     {
+      "sent": "body.go:Part.MarshalJSON",
+      "resolved": "body.go:Body.Encode",
+      "score": 0.6321
+     }
+    ],
+    "absent": {
+     "n": 1,
+     "best_lookalike_lowest": 0.7812,
+     "best_lookalike_highest": 0.7812,
+     "moved": []
+    }
+   },
+   "python_to_0.3": {
+    "n": 124,
+    "top1": 55,
+    "top3": 82,
+    "candidates": 126,
+    "packet_bytes": 346419,
+    "edited": 5,
+    "edited_top1": 3,
+    "edited_lowest_score": 0.6273,
+    "first_misses": [
+     {
+      "sent": "clients/motepost_portable.py:MotePostError.__init__",
+      "resolved": "clients/motepost_portable.py:Identity.seal_id",
+      "score": 0.5307
+     },
+     {
+      "sent": "clients/motepost_portable.py:_pure_x25519",
+      "resolved": "clients/motepost_portable.py:_pure_ed25519_sign",
+      "score": 0.6408
+     },
+     {
+      "sent": "clients/motepost_portable.py:_ed_add",
+      "resolved": "clients/motepost_portable.py:Inbox.read",
+      "score": 0.4915
+     },
+     {
+      "sent": "clients/motepost_portable.py:_ed_double",
+      "resolved": "clients/motepost_portable.py:Identity._verify",
+      "score": 0.5115
+     },
+     {
+      "sent": "clients/motepost_portable.py:_ed_mul",
+      "resolved": "clients/motepost_portable.py:_poly1305",
+      "score": 0.4983
+     },
+     {
+      "sent": "clients/motepost_portable.py:_ed_encode",
+      "resolved": "clients/motepost_portable.py:_pure_ed25519_sign",
+      "score": 0.5868
+     },
+     {
+      "sent": "clients/motepost_portable.py:_ed_decode",
+      "resolved": "clients/motepost_portable.py:_b64u_decode",
+      "score": 0.6081
+     },
+     {
+      "sent": "clients/motepost_portable.py:_ed_base_mul",
+      "resolved": "clients/motepost_portable.py:_encode_content",
+      "score": 0.4998
+     }
+    ]
+   },
+   "go_to_0.2": {
+    "n": 43,
+    "top1": 35,
+    "top3": 43,
+    "candidates": 43,
+    "packet_bytes": 195055,
+    "edited": 7,
+    "edited_top1": 5,
+    "edited_lowest_score": 0.5824,
+    "first_misses": [
+     {
+      "sent": "packet.go:NewIdentity",
+      "resolved": "packet.go:Identity.Secret",
+      "score": 0.6277
+     },
+     {
+      "sent": "packet.go:ParseIdentity",
+      "resolved": "packet.go:Identity.Secret",
+      "score": 0.6785
+     },
+     {
+      "sent": "packet.go:allZero",
+      "resolved": "body.go:portable",
+      "score": 0.554
+     },
+     {
+      "sent": "inbox.go:Inbox.Prune",
+      "resolved": "pq_store.go:PQ.reserve",
+      "score": 0.6967
+     },
+     {
+      "sent": "internal/relay/server.go:server.ServeHTTP",
+      "resolved": "internal/relay/client.go:Client.request",
+      "score": 0.6632
+     },
+     {
+      "sent": "internal/relay/server.go:mailbox.dispatch",
+      "resolved": "internal/relay/server.go:NewServer",
+      "score": 0.6867
+     },
+     {
+      "sent": "pq_store.go:spentIfAbsent",
+      "resolved": "inbox.go:read",
+      "score": 0.5592
+     },
+     {
+      "sent": "pq_store.go:PQ.Prune",
+      "resolved": "pq_store.go:PQ.reserve",
+      "score": 0.7195
+     }
+    ],
+    "absent": {
+     "n": 27,
+     "best_lookalike_lowest": 0.4976,
+     "best_lookalike_highest": 0.6988,
+     "moved": []
+    }
+   },
+   "go_function_to_python_counterpart": {
+    "n": 24,
+    "top1": 14,
+    "top3": 17
+   },
+   "english_sentence_to_python_function": {
+    "n": 24,
+    "top1": 7,
+    "top3": 14
+   }
+  },
+  "relative": {
+   "go_to_0.3": {
+    "n": 69,
+    "top1": 12,
+    "top3": 25,
+    "candidates": 75,
+    "packet_bytes": 195055,
+    "edited": 10,
+    "edited_top1": 1,
+    "edited_lowest_score": 0.6944,
+    "first_misses": [
+     {
+      "sent": "packet.go:NewIdentity",
+      "resolved": "body.go:plainNumber",
+      "score": 0.8912
+     },
+     {
+      "sent": "packet.go:ParseIdentity",
+      "resolved": "packet.go:ValidID",
+      "score": 0.8361
+     },
+     {
+      "sent": "packet.go:Identity.Secret",
+      "resolved": "body.go:plainNumber",
+      "score": 0.8625
+     },
+     {
+      "sent": "packet.go:Identity.Address",
+      "resolved": "body.go:plainNumber",
+      "score": 0.852
+     },
+     {
+      "sent": "packet.go:allZero",
+      "resolved": "body.go:plainNumber",
+      "score": 0.9377
+     },
+     {
+      "sent": "packet.go:weak",
+      "resolved": "pq_store.go:stateRecord",
+      "score": 0.8657
+     },
+     {
+      "sent": "packet.go:decode",
+      "resolved": "body.go:plainNumber",
+      "score": 0.9045
+     },
+     {
+      "sent": "packet.go:ValidAddress",
+      "resolved": "body.go:plainNumber",
+      "score": 0.9141
+     }
+    ],
+    "absent": {
+     "n": 1,
+     "best_lookalike_lowest": 0.8353,
+     "best_lookalike_highest": 0.8353,
+     "moved": []
+    }
+   },
+   "python_to_0.3": {
+    "n": 124,
+    "top1": 44,
+    "top3": 75,
+    "candidates": 126,
+    "packet_bytes": 346419,
+    "edited": 5,
+    "edited_top1": 1,
+    "edited_lowest_score": 0.2102,
+    "first_misses": [
+     {
+      "sent": "clients/motepost_portable.py:MotePostError.__init__",
+      "resolved": "clients/motepost_portable.py:_ed_encode",
+      "score": 0.6518
+     },
+     {
+      "sent": "clients/motepost_portable.py:_pure_x25519",
+      "resolved": "clients/motepost_portable.py:_pure_ed25519_sign",
+      "score": 0.7829
+     },
+     {
+      "sent": "clients/motepost_portable.py:_ed_mul",
+      "resolved": "clients/motepost_portable.py:_Json.__init__",
+      "score": 0.9066
+     },
+     {
+      "sent": "clients/motepost_portable.py:_ed_decode",
+      "resolved": "clients/motepost_portable.py:_b64u_decode",
+      "score": 0.7735
+     },
+     {
+      "sent": "clients/motepost_portable.py:_ed_base_mul",
+      "resolved": "clients/motepost_portable.py:_Json.__init__",
+      "score": 0.8967
+     },
+     {
+      "sent": "clients/motepost_portable.py:_chacha20_stream",
+      "resolved": "clients/motepost_portable.py:_decode_part_bytes",
+      "score": 0.8355
+     },
+     {
+      "sent": "clients/motepost_portable.py:_poly1305",
+      "resolved": "clients/motepost_portable.py:_decode_part_bytes",
+      "score": 0.7638
+     },
+     {
+      "sent": "clients/motepost_portable.py:_pure_aead_open",
+      "resolved": "clients/motepost_portable.py:_pure_aead_seal",
+      "score": 0.8047
+     }
+    ]
+   },
+   "go_to_0.2": {
+    "n": 43,
+    "top1": 9,
+    "top3": 16,
+    "candidates": 43,
+    "packet_bytes": 195055,
+    "edited": 7,
+    "edited_top1": 2,
+    "edited_lowest_score": 0.6944,
+    "first_misses": [
+     {
+      "sent": "packet.go:NewIdentity",
+      "resolved": "packet.go:allZero",
+      "score": 0.8682
+     },
+     {
+      "sent": "packet.go:ParseIdentity",
+      "resolved": "packet.go:ValidID",
+      "score": 0.8361
+     },
+     {
+      "sent": "packet.go:Identity.Secret",
+      "resolved": "packet.go:allZero",
+      "score": 0.8372
+     },
+     {
+      "sent": "packet.go:Identity.Address",
+      "resolved": "packet.go:allZero",
+      "score": 0.8419
+     },
+     {
+      "sent": "packet.go:decode",
+      "resolved": "pq_store.go:stateRecord",
+      "score": 0.8881
+     },
+     {
+      "sent": "packet.go:ValidAddress",
+      "resolved": "packet.go:allZero",
+      "score": 0.8839
+     },
+     {
+      "sent": "packet.go:parseAddress",
+      "resolved": "packet.go:allZero",
+      "score": 0.8632
+     },
+     {
+      "sent": "packet.go:ValidID",
+      "resolved": "pq_store.go:stateRecord",
+      "score": 0.8684
+     }
+    ],
+    "absent": {
+     "n": 27,
+     "best_lookalike_lowest": 0.7097,
+     "best_lookalike_highest": 0.9106,
+     "moved": []
+    }
+   },
+   "go_function_to_python_counterpart": {
+    "n": 24,
+    "top1": 1,
+    "top3": 2
+   },
+   "english_sentence_to_python_function": {
+    "n": 24,
+    "top1": 0,
+    "top3": 4
+   }
+  }
+ },
+ "anchors": 190
+}

@@ -9,6 +9,7 @@ bin/motepost demo
 bin/motepost pq demo
 python3 discovery/test_discovery.py
 python3 -B cmd/motepost-wake/test_macos.py
+python3 -B experiments/vector_messages/test_vectors.py
 python3 clients/test_interop.py ./bin/motepost
 MOTEPOST_BACKEND=pure python3 clients/test_portable.py ./bin/motepost
 MOTEPOST_BACKEND=cryptography MOTEPOST_PURE=0 uv run --python 3.13 --with cryptography==51.0.1 clients/test_portable.py ./bin/motepost
