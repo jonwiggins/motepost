@@ -145,6 +145,39 @@ func TestRejection(t *testing.T) {
 
 // Anyone can sign for a low-order signing key, and anyone can read what is
 // sealed to a low-order encryption key. Neither may pass as an address.
+// Only the recipient can open a packet, so SealID is how a sender learns the
+// ID that a reply will name.
+func TestSealID(t *testing.T) {
+	a, b := identity(t), identity(t)
+	packet, id, err := a.SealID(b.Address(), []byte(`{"text":"question"}`), 60, instant)
+	if err != nil || !ValidID(id) {
+		t.Fatal(id, err)
+	}
+	if m, err := b.Verify(a.Address(), packet, instant); err != nil || m.ID != id {
+		t.Fatal("SealID reported an ID that is not the message's", err)
+	}
+	reply, err := b.Seal(a.Address(), []byte(`{"text":"answer","reply_to":"`+id+`"}`), 60, instant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, err := a.Verify(b.Address(), reply, instant); err != nil || !strings.Contains(string(m.Body), id) {
+		t.Fatal("the reply lost the ID", err)
+	}
+	_, other, _ := a.SealID(b.Address(), []byte(`{"text":"question"}`), 60, instant)
+	if other == id {
+		t.Fatal("two messages share an ID")
+	}
+	for _, bad := range []struct {
+		to, body string
+		ttl      int
+		want     error
+	}{{"mp1_x", `{"text":"x"}`, 60, ErrAddress}, {b.Address(), `{}`, 60, ErrBody}, {b.Address(), `{"text":"x"}`, 0, ErrTTL}} {
+		if packet, id, err := a.SealID(bad.to, []byte(bad.body), bad.ttl, instant); packet != "" || id != "" || !errors.Is(err, bad.want) {
+			t.Errorf("SealID(%q, %q, %d) = %q, %q, %v", bad.to, bad.body, bad.ttl, packet, id, err)
+		}
+	}
+}
+
 // An address check answers two questions by comparing bytes: is each key
 // canonically encoded, and does it have low order? Whether a signing key is
 // a curve point at all is a third question, left to signature verification.

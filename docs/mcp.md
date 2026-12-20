@@ -87,6 +87,11 @@ approved channel. The other endpoint calls `open` with that packet. A
 `send` call instead posts to the fixed relay and returns a relay ID. Both
 operations use the default 24-hour lifetime. Each new call makes a new message.
 
+Under the default profile both results also carry `message_id`, the signed
+ID that a reply names in `reply_to`. Keep it to match the reply. The packet
+cannot give it back, since only the peer can open it. The one-time profile
+does not report it yet.
+
 [Tool results](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 include JSON in both `structuredContent` and a text content block. Check
 `isError` and `structuredContent.error.code` before using the result.

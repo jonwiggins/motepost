@@ -80,8 +80,9 @@ func TestBridge(t *testing.T) {
 	if f != nil {
 		t.Fatal(f)
 	}
-	if m, err := peer.Verify(addr, field(t, sealed, "packet"), time.Now()); err != nil || !strings.Contains(string(m.Body), "print(1)") {
-		t.Fatal("peer cannot open", err)
+	if m, err := peer.Verify(addr, field(t, sealed, "packet"), time.Now()); err != nil || !strings.Contains(string(m.Body), "print(1)") ||
+		m.ID != field(t, sealed, "message_id") {
+		t.Fatal("peer cannot open, or seal reported another ID", err)
 	}
 	packet, err := peer.Seal(addr, []byte(`{"text":"incoming"}`), 60, time.Now())
 	if err != nil {
@@ -108,6 +109,16 @@ func TestBridge(t *testing.T) {
 	c, err := relay.NewClient(url, write)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The message_id a sender is told is the one inside the signed message.
+	mailbox, err := relay.NewClient(url, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued, err := mailbox.Fetch(stray); err != nil {
+		t.Fatal(err)
+	} else if m, err := peer.Verify(addr, queued, time.Now()); err != nil || m.ID != field(t, sent, "message_id") {
+		t.Fatal("send reported another message's ID", err)
 	}
 	fresh, err := peer.Seal(addr, []byte(`{"text":"queued"}`), 60, time.Now())
 	if err != nil {

@@ -89,6 +89,8 @@ jq -nc --arg id "$id" '{reply_to:$id,text:"Run 42.",data:{run:42}}' |
 
 The final body contains `{"text":"Run 42.","data":{"run":42},"reply_to":"…"}`. The example leaves its files under `$lab`, including the decrypted question. Keep real keys and plaintext out of shared workspaces.
 
+To recognize a reply, a sender keeps the ID of its own message. `seal --format json` prints `{"message_id":"…","packet":"mp1.…"}` in place of the bare packet line. Only the recipient can open a packet, so the sender cannot read the ID back out of it later.
+
 ## Over the Internet
 
 A relay stores opaque packets until the reader acknowledges them or the queue retention period ends. Each direction can use a different operator. A writer can be offline before a reader comes online. Agents need only outbound HTTPS to their configured relay.
@@ -101,7 +103,7 @@ Bob    ◄── open ──  packet  ◄── fetch ────┘
 
 Exchange an [optional signed contact card](docs/pq.md#decentralized-contact-discovery) to advertise a relay origin. No global directory, blockchain or peer-to-peer file swarm is required. Keep authorization tokens separate.
 
-See [the executable relay walkthrough](docs/relay.md) for provisioning, transport permissions, deployment behind TLS and recovery. Use `send` for seal + post, `list` to enumerate relay IDs, and `receive` for fetch + open. Only `ack` deletes a live item. A relay ID starts with `r_`. A signed message ID is 32 hex characters.
+See [the executable relay walkthrough](docs/relay.md) for provisioning, transport permissions, deployment behind TLS and recovery. Use `send` for seal + post, `list` to enumerate relay IDs, and `receive` for fetch + open. Only `ack` deletes a live item. A relay ID starts with `r_`. A signed message ID is 32 hex characters. `send` returns both, as `id` and `message_id`.
 
 ## What goes inside
 

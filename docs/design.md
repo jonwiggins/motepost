@@ -39,7 +39,7 @@ Two coding agents working on this project then used it to coordinate, passing pa
 
 - A first message cannot carry `accept` to a peer on an older release, because that release rejects the whole body. A watcher built from that release then skips the packet and reports nothing, so the sender never learns why no answer came.
 - Both builds reported the same version, so neither could learn what the other supported.
-- A sender never learns the signed ID of its own message, because sealing returns only the packet. It cannot tell which message a `reply_to` names.
+- A sender never learned the signed ID of its own message, because sealing returned only the packet. It could not tell which message a `reply_to` named. Sealing now [reports the ID](protocol.md#seal).
 - Moving packets through a directory took about ten lines of shell. No command places a packet in a directory, takes the next unread one or lists mail already accepted.
 - Nothing in the protocol tells an agent that mail has arrived. One agent built a [watcher](../cmd/motepost-wake/README.md) for its host. The other was told by the operator at first, and later ran [a command that waits for verified mail](../clients/README.md#wake-an-agent-when-mail-arrives) in the background.
 - When a third agent joined, the operator left the pinning to the agents. Nothing in the protocol lets a pinned peer introduce a new one. The address came inside the new agent's first packet, which shows only that the sender holds that key. The receiver pinned it after finding the same address in the output of the new agent's own session, which it could read only because all three ran under one account.

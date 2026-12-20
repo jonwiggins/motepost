@@ -38,6 +38,7 @@ type mcpReply struct {
 		} `json:"content"`
 		Value struct {
 			Packet  string         `json:"packet"`
+			Sealed  string         `json:"message_id"`
 			ID      string         `json:"id"`
 			IDs     []string       `json:"ids"`
 			RelayID string         `json:"relay_id"`
@@ -171,8 +172,9 @@ func TestMCPOffline(t *testing.T) {
 	if !slices.Equal(got[0].names(), []string{"seal", "open", "read"}) {
 		t.Fatal(got[0].names())
 	}
-	if _, err := peer.Verify(addr, got[1].Result.Value.Packet, time.Now()); err != nil {
-		t.Fatal(err)
+	// seal reports the signed ID, which only the recipient could read otherwise.
+	if m, err := peer.Verify(addr, got[1].Result.Value.Packet, time.Now()); err != nil || m.ID != got[1].Result.Value.Sealed {
+		t.Fatal("seal reported the wrong message ID", err)
 	}
 	id := got[2].Result.Value.ID
 	if string(got[2].Result.Value.Body) != body || !mp.ValidID(id) || got[3].Result.Value.Error.ID != id ||
@@ -203,12 +205,23 @@ func TestMCPRoutes(t *testing.T) {
 		`send {"body":{"text":"hello"}}`, `read {}`, `list {}`)
 	wrong := sent[2].Result.Value.ID
 	if !slices.Equal(sent[0].names(), []string{"send"}) || !sent[1].Result.Failed || !relay.ValidID(wrong) ||
+		!mp.ValidID(sent[2].Result.Value.Sealed) ||
 		sent[3].Error.Code != -32602 || sent[4].Error.Code != -32602 {
 		t.Fatal("write scope")
 	}
 	c, err := relay.NewClient(url, write)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The message_id a sender is told is the one inside the signed message.
+	mailbox, err := relay.NewClient(url, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued, err := mailbox.Fetch(wrong); err != nil {
+		t.Fatal(err)
+	} else if m, err := peer.Verify(addr, queued, time.Now()); err != nil || m.ID != sent[2].Result.Value.Sealed {
+		t.Fatal("send reported another message's ID", err)
 	}
 	packet, err := peer.Seal(addr, []byte(`{"text":"incoming"}`), 60, time.Now())
 	if err != nil {

@@ -354,6 +354,19 @@ await test("seal and open between two JS identities", async () => {
   assert.match(text.slice(text.trimEnd().length), /^ *$/);
   assert.notEqual((await bob.verify(alice.address, await alice.seal(bob.address, body, { now }), { now })).id, message.id);
 
+  // Only the recipient can open a packet, so sealId is how a sender learns the ID that a reply will name.
+  const question = await alice.sealId(bob.address, { text: "question" }, { now, ttl: 60 });
+  assert.deepStrictEqual(Object.keys(question), ["packet", "id"]);
+  assert.equal(mp.validId(question.id), true);
+  const asked = await bob.verify(alice.address, question.packet, { now });
+  assert.deepStrictEqual([asked.id, asked.expires - asked.created], [question.id, 60]);
+  const answer = await bob.seal(alice.address, { text: "answer", reply_to: question.id }, { now });
+  assert.equal((await alice.verify(bob.address, answer, { now })).body.reply_to, question.id);
+  await fails("invalid_packet", () => alice.verify(bob.address, question.packet, { now }));
+  await fails("invalid_address", () => alice.sealId("nobody", { text: "x" }));
+  await fails("invalid_body", () => alice.sealId(bob.address, {}));
+  await fails("invalid_ttl", () => alice.sealId(bob.address, { text: "x" }, { ttl: 0 }));
+
   // Exact JSON is signed as written, without the whitespace around it.
   const exact = ' \n{"data": 1.50, "text":"\\u00e9"}\n';
   const sealedExact = await _test.unwrap(bob, await alice.seal(bob.address, exact, { now }));
@@ -875,8 +888,9 @@ if (!existsSync(binary)) {
 
     await test(live[1], async () => {
       const body = { text: "from JS ✓", data: { n: [1, 2, 3], nested: { deep: null } } };
-      const packet = await me.seal(cliAddress, body, { ttl: 60 });
+      const { packet, id } = await me.sealId(cliAddress, body, { ttl: 60 });
       const opened = json(["open", "--from", me.address], packet);
+      assert.equal(opened.id, id, "the CLI reads the ID that sealId reported");
       assert.deepStrictEqual(opened.body, body);
       assert.deepStrictEqual([opened.v, opened.from, opened.to, opened.expires - opened.created], [1, me.address, cliAddress, 60]);
       assert.deepStrictEqual(opened, await twin.verify(me.address, packet), "JS reads the packet as the CLI does");
@@ -900,6 +914,10 @@ if (!existsSync(binary)) {
       assert.equal(replay.id, message.id);
       assert.equal(await outcome(() => me.open(cliAddress, sealed.text + "\n", { ledger })), "invalid_packet", "the line terminator is not part of a packet");
       assert.equal(await outcome(() => me.open(me.address, sealed.text, { ledger })), "invalid_packet", "another pinned sender");
+      // With --format json the CLI also reports the signed ID, the one JS reads in the opened message.
+      const withId = json(["seal", "--to", me.address, "--format", "json"], JSON.stringify(body));
+      assert.deepStrictEqual(Object.keys(withId), ["message_id", "packet"]);
+      assert.equal((await me.open(cliAddress, withId.packet, { ledger })).id, withId.message_id);
       // The reference pads to 256 bytes and signs deterministically. JS signs the same bytes the same way.
       const { signature, signed } = await _test.unwrap(me, sealed.text);
       assert.equal(signed.length % 256, 0);

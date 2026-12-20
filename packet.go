@@ -180,22 +180,30 @@ func ValidID(id string) bool {
 
 // Seal signs a fresh message, then encrypts the signature and exact signed bytes.
 func (i *Identity) Seal(to string, body []byte, ttl int, now time.Time) (string, error) {
+	packet, _, err := i.SealID(to, body, ttl, now)
+	return packet, err
+}
+
+// SealID is Seal that also returns the signed ID of the new message, the
+// value a reply names in reply_to. Keep it when sealing. The packet is
+// encrypted to the recipient, so its sender cannot read the ID back out.
+func (i *Identity) SealID(to string, body []byte, ttl int, now time.Time) (packet, id string, err error) {
 	_, peer, err := parseAddress(to)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if ttl < 1 || ttl > MaxTTL {
-		return "", ErrTTL
+		return "", "", ErrTTL
 	}
 	if !validBody(body) {
-		return "", ErrBody
+		return "", "", ErrBody
 	}
-	var id [16]byte
-	rand.Read(id[:])
-	m := Message{1, hex.EncodeToString(id[:]), i.Address(), to, now.Unix(), now.Unix() + int64(ttl), body, ""}
+	var fresh [16]byte
+	rand.Read(fresh[:])
+	m := Message{1, hex.EncodeToString(fresh[:]), i.Address(), to, now.Unix(), now.Unix() + int64(ttl), body, ""}
 	raw, err := json.Marshal(m)
 	if err != nil {
-		return "", ErrBody
+		return "", "", ErrBody
 	}
 	// Trailing JSON whitespace is part of the signature. Round the length
 	// up to a 256-byte bucket without needing another framing protocol.
@@ -203,9 +211,9 @@ func (i *Identity) Seal(to string, body []byte, ttl int, now time.Time) (string,
 	sig := ed25519.Sign(i.sign, append([]byte(signDomain), raw...))
 	ct, err := hpke.Seal(peer, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(boxInfo), append(sig, raw...))
 	if err != nil {
-		return "", ErrAddress
+		return "", "", ErrAddress
 	}
-	return "mp1." + b64.EncodeToString(ct), nil
+	return "mp1." + b64.EncodeToString(ct), m.ID, nil
 }
 
 // Verify authenticates before parsing. This stateless primitive allows repeats.

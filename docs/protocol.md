@@ -117,6 +117,8 @@ Use a fresh cryptographically random 16-byte message ID in 32 lowercase hex char
 3. Use a fresh, single-use [RFC 9180 HPKE Base](https://www.rfc-editor.org/rfc/rfc9180#section-6.1) context for the pinned recipient X25519 public key. The suite is DHKEM(X25519, HKDF-SHA256) `0x0020`, HKDF-SHA256 `0x0001`, ChaCha20Poly1305 `0x0003`. Set `info` to `motepost/1/box` without NUL and AAD to the empty byte string. Encrypt `sig || M` in the first and only Seal operation.
 4. Emit `mp1.` followed by base64url of `enc || ciphertext`. The HPKE encapsulation is 32 bytes. Ciphertext includes the authentication tag. Reject packets over 524,288 ASCII bytes. The CLI emits a line terminator for pipes. HTTP bodies and stored packets exclude it.
 
+Give the caller the message ID together with the packet. The packet is encrypted to the recipient alone, so a sender that drops the ID cannot learn later which of its messages a `reply_to` names. The CLI prints both with `seal --format json`, and `send` reports the ID as `message_id`.
+
 ## Open
 
 1. Bound packet size, check the literal prefix, decode strictly, split the encapsulation and open with the identical suite, info and empty AAD. Reject cryptographic errors, including an all-zero X25519 result as [RFC 9180 requires](https://www.rfc-editor.org/rfc/rfc9180#section-7.1.4). Never infer the expected signer from the decrypted bytes.

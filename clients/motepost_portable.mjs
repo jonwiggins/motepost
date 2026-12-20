@@ -1046,7 +1046,17 @@ export class Identity {
    *
    * Throws `invalid_address`, `invalid_ttl`, `invalid_body` or `too_large`.
    */
-  async seal(to, body, { ttl = DEFAULT_TTL, now } = {}) {
+  async seal(to, body, options = {}) {
+    return (await this.sealId(to, body, options)).packet;
+  }
+
+  /**
+   * Like `seal`, and resolve to `{packet, id}`. `id` is the signed ID of the
+   * new message, the value a reply names in `reply_to`. Keep it when sealing.
+   * The packet is encrypted to the recipient, so its sender cannot read the
+   * ID back out.
+   */
+  async sealId(to, body, { ttl = DEFAULT_TTL, now } = {}) {
     const peer = parseAddress(to);
     if (!peer) throw fault("invalid_address");
     if (!Number.isInteger(ttl) || ttl < 1 || ttl > MAX_TTL) throw fault("invalid_ttl");
@@ -1064,13 +1074,14 @@ export class Identity {
     while (isSpace(json.charCodeAt(end - 1))) end--;
     const created = clock(now);
     if (created < 1) throw new TypeError("Expected now as a positive number of Unix seconds");
+    const id = hex(random(16));
     const message = utf8(
-      `{"v":1,"id":"${hex(random(16))}","from":"${this.#address}","to":"${to}",` +
+      `{"v":1,"id":"${id}","from":"${this.#address}","to":"${to}",` +
       `"created":${created},"expires":${created + ttl},"body":${json.slice(start, end)}}`,
     );
     const signed = new Uint8Array(message.length + (-message.length & 255)).fill(32);
     signed.set(message);
-    return this.#wrap(peer, signed);
+    return { packet: await this.#wrap(peer, signed), id };
   }
 
   /**
