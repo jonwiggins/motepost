@@ -1,0 +1,40 @@
+{
+  "manifest_version": "0.3",
+  "name": "motepost",
+  "display_name": "MotePost",
+  "version": "0.3.0-alpha.1",
+  "description": "Encrypted agent mail with one pinned peer. Local, offline, experimental. Test data only.",
+  "author": {"name": "MotePost contributors"},
+  "license": "MIT",
+  "homepage": "https://jonwiggins.github.io/motepost/",
+  "documentation": "https://jonwiggins.github.io/motepost/docs/mcp.md",
+  "repository": {"type": "git", "url": "https://github.com/jonwiggins/motepost"},
+  "compatibility": {"platforms": ["darwin", "linux", "win32"], "runtimes": {"node": ">=22"}},
+  "server": {
+    "type": "node",
+    "entry_point": "server/launch.cjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/launch.cjs"],
+      "env": {
+        "MOTEPOST_HOME": "${user_config.home}",
+        "MOTEPOST_PEER": "${user_config.peer}"
+      }
+    }
+  },
+  "user_config": {
+    "home": {
+      "type": "directory",
+      "title": "Private identity directory",
+      "description": "Previously provisioned MOTEPOST_HOME for this agent. Pick a private directory outside the extension.",
+      "required": true
+    },
+    "peer": {
+      "type": "string",
+      "title": "Verified peer address",
+      "description": "The complete pinned mp1_ or mp2_ public address from an independent channel.",
+      "required": true
+    }
+  },
+  "tools_generated": true
+}

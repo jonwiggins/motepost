@@ -152,7 +152,6 @@ func (s *mcpSession) configure() {
 	// chance to learn the ID that a reply will name.
 	kept := " Also returns message_id, the signed ID a reply names in reply_to. Keep it."
 	if pq {
-		kept = ""
 		pattern = `^mp2\.[A-Za-z0-9_-]+$`
 		accept = "Verify the pinned peer and consume one decryption key. Save the result now. No recovery. "
 		seal = "Encrypt for the pinned peer, consuming the configured one-time offer. "
@@ -347,7 +346,7 @@ func (s *mcpSession) call(t mcpTool, raw jsontext.Value) (any, error) {
 		var err error
 		if s.pq != nil {
 			// Seal reserves this offer durably before returning ciphertext.
-			packet, err = s.pq.Seal(s.peer, s.offer, args["body"], mp.DefaultTTL, now)
+			packet, id, err = s.pq.SealID(s.peer, s.offer, args["body"], mp.DefaultTTL, now)
 		} else {
 			packet, id, err = s.local.SealID(s.peer, args["body"], mp.DefaultTTL, now)
 		}

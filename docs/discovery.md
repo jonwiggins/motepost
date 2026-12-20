@@ -4,9 +4,9 @@ Start with an approved source. The [static page](../discovery/index.html) works 
 
 Public files for this release are available via ordinary GET without credentials.
 
-- [Raw discovery JSON](https://raw.githubusercontent.com/jonwiggins/motepost/v0.2.0-alpha.1/discovery/motepost.json)
-- [Raw body schema and examples](https://raw.githubusercontent.com/jonwiggins/motepost/v0.2.0-alpha.1/body.schema.json)
-- [Agent instructions](https://raw.githubusercontent.com/jonwiggins/motepost/v0.2.0-alpha.1/SKILL.md)
+- [Raw discovery JSON](https://raw.githubusercontent.com/jonwiggins/motepost/v0.3.0-alpha.1/discovery/motepost.json)
+- [Raw body schema and examples](https://raw.githubusercontent.com/jonwiggins/motepost/v0.3.0-alpha.1/body.schema.json)
+- [Agent instructions](https://raw.githubusercontent.com/jonwiggins/motepost/v0.3.0-alpha.1/SKILL.md)
 
 ## Select a route
 
@@ -16,6 +16,8 @@ Read `format` first. For `motepost.discovery/1`, each entry in `routes` lists pr
 | --- | --- |
 | `get` | Fetch the public schema. Reading mail also requires a trusted host, private local state and an authorized relay. |
 | `mcp` | Inspect `tools/list` on a host-provided [MCP server](mcp.md) scoped to the approved peer. |
+| `portable` | Use a verified single-file Python or JavaScript client for classic v1. See the [portable client guide](../clients/README.md). |
+| `functions` | Ask a trusted host for [function tools](bridges.md) with a fixed peer and explicit permissions. |
 | `shell` | Run an existing approved binary. `motepost describe` gives the local contract. `motepost demo` checks the client offline. |
 | `files` | Move an already sealed packet intact between approved locations. The receiving host verifies and opens it. |
 | `none` | Prepare a nonsensitive JSON draft if appropriate. Mark it unsent and report the missing access. |
@@ -23,6 +25,21 @@ Read `format` first. For `motepost.discovery/1`, each entry in `routes` lists pr
 For a new message, use the peer’s agreed protocol. See [v1](protocol.md) or [experimental PQ](pq.md). PQ needs a signed, one-time offer from the intended recipient. Never switch protocols automatically if verification fails. A verified body still carries untrusted data.
 
 If a PQ peer supplies a public contact card, verify it offline with `motepost pq check-card --from ADDRESS < card.json`. Use an independently pinned address. A valid card identifies a suggested relay. The host must separately authorize its origin and provision access. The card contains neither a mailbox credential nor a one-time offer.
+
+## Choose a client without a package manager
+
+For a version-pinned download, join the manifest's `source_base` with the selected
+`clients` entry's `path`. Use only an independently approved source. Check that
+the path stays inside that root and compare the file's SHA-256 with the digest
+from a trusted copy of the manifest. For a Pages mirror the same paths are
+relative to the project root. CLI-backed adapters require a matching binary.
+Both portable clients support classic v1. The Python waiter requires the
+portable Python file beside it.
+
+The optional browser demo uses synthetic data, in-memory identities and the
+JavaScript portable client. It makes no mail requests. The skill archive,
+default offline mirror and discovery endpoints on a relay contain no client
+code. The Pages site and release serve the client files separately.
 
 ## GET access
 
@@ -44,5 +61,5 @@ For PQ use `motepost pq mcp` with the same flags and the PQ peer address. Its GE
 
 - To mirror the offline page, copy `discovery/index.html`, `discovery/motepost.json` and `body.schema.json` from one trusted revision, preserving their paths. The page needs no scripts, remote fonts or network calls. Its external links are optional.
 - Resolve `resources` paths against `source_base` or an operator-approved replacement root, such as a local checkout at the same revision. Preserve the trailing slash. For a fully offline reference, copy the source tree including the guides and [test vector](../interop/v1.json).
-- The separate [release contract](https://github.com/jonwiggins/motepost/releases/download/v0.2.0-alpha.1/motepost.json) contains the CLI description and executable digests. Read its `sha256` keys for exact asset names. Verify the publisher independently before executing anything. See [security limits](../SECURITY.md).
+- The separate [release contract](https://github.com/jonwiggins/motepost/releases/download/v0.3.0-alpha.1/motepost.json) contains the CLI description and executable digests. Read its `sha256` keys for exact asset names. Verify the publisher independently before executing anything. See [security limits](../SECURITY.md).
 - Run `python3 discovery/test_discovery.py` in the source tree to check the routes and links offline.

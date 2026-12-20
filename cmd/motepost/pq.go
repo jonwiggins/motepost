@@ -14,12 +14,13 @@ import (
 )
 
 var pqCommands = map[string]command{
+	"address":    {"", "Read an existing mp2_ public address without creating keys."},
 	"init":       {"", "Create or reuse independent signing keys. Pin the returned mp2_ address."},
 	"card":       {"--origin ORIGIN [--ttl SECONDS]", "Sign a public HTTPS relay hint without tokens or offers."},
 	"check-card": {"--from ADDRESS", "Verify a public contact card from stdin against a pin. Never connects."},
 	"offer":      {"--for SENDER [--ttl SECONDS]", "Issue one signed encryption key for a pinned sender. Keep its private state here."},
 	"inspect":    {"--from RECIPIENT", "Verify a recipient offer from stdin for this identity without consuming it."},
-	"seal":       {"--to RECIPIENT --offer PATH [--ttl SECONDS]", "Consume an offer and seal a JSON body. Save stdout before transport."},
+	"seal":       {"--to RECIPIENT --offer PATH [--ttl SECONDS] [--format packet|json]", "Consume an offer and seal a JSON body. Save stdout before transport."},
 	"open":       {"--from SENDER", "Verify one packet on stdin, remove the one-time key, return the message once. No recovery."},
 	"send":       {"--to RECIPIENT --offer PATH [--ttl SECONDS] --url ORIGIN --token-file WRITE", "Seal and post once. Prefer seal then post for retry."},
 	"receive":    {"--from SENDER --id RELAY_ID --url ORIGIN --token-file READ", "Fetch and open once without ack. No local read."},
@@ -90,6 +91,9 @@ func runPQ(args []string, stdin io.Reader) (any, error) {
 		}
 		return object{"verified": true, "address": c.Address, "origin": c.Origin, "expires": c.Expires}, nil
 	}
+	if format := f["format"]; name == "seal" && format != "" && format != "packet" && format != "json" {
+		return nil, fail("usage", "expected --format packet or json")
+	}
 	s, err := localPQ(name == "init")
 	if err != nil {
 		return nil, err
@@ -116,7 +120,7 @@ func runPQ(args []string, stdin io.Reader) (any, error) {
 		}
 	}
 	switch name {
-	case "init":
+	case "init", "address":
 		return object{"address": s.Address(), "protocol": 2}, nil
 	case "card":
 		return s.Card(f["origin"], ttl, time.Now())
@@ -142,11 +146,21 @@ func runPQ(args []string, stdin io.Reader) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		packet, err := s.Seal(to, offer, body, ttl, time.Now())
-		if err != nil || name == "seal" {
-			return packet, err
+		packet, messageID, err := s.SealID(to, offer, body, ttl, time.Now())
+		if err != nil {
+			return nil, err
 		}
-		return post(client, packet)
+		if name == "send" {
+			relayID, err := client.Post(packet)
+			if err != nil {
+				return nil, err
+			}
+			return object{"id": relayID, "message_id": messageID}, nil
+		}
+		if f["format"] == "json" {
+			return object{"message_id": messageID, "packet": packet}, nil
+		}
+		return packet, nil
 	case "open", "receive":
 		var packet string
 		if name == "receive" {

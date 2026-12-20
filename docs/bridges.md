@@ -13,25 +13,28 @@ echo '{"body":{"text":"Ready?"}}' | motepost call --tool motepost_seal --peer AD
 
 - `--format openai` is the `tools` array of an OpenAI-style chat endpoint, the form most local model servers also take. `--format anthropic` is the `tools` array of the Messages API. `--format mcp` prints the `tools/list` result. Whether a model can use them depends on the model and its prompt template. See [models without tool calling](#models-without-tool-calling).
 - Function names carry a `motepost_` prefix so they stay distinct among other tools. `call` accepts a name with or without it.
-- Write the model's argument string to stdin unchanged. Return stdout to the model as the tool result. On a nonzero exit return stderr, which holds `{"error":{"code":"…","message":"…"}}`.
+- After host approval, write the model's argument string to stdin unchanged. Return stdout to the model as the tool result. On a nonzero exit return the CLI's structured error from stderr.
 - Add `--in-url`, `--read-token`, `--out-url` and `--write-token` for relay routes. The tool list changes with them exactly as it does for MCP.
 - Every call is a separate process with no session. `ack` therefore deletes a relay item only if the local inbox already holds that same message.
 - This covers the classic profile. Use `motepost pq mcp` for one-time keys.
 - The `body` argument is advertised with [a plain schema](../body.plain.schema.json). It uses only `type`, `description`, `properties`, `items`, `required` and `additionalProperties`, which every runtime we tested accepts. `call` still enforces [every wire rule](protocol.md#body).
 
-A complete agent loop needs only the standard library. Give the model a private `MOTEPOST_HOME` and a peer pinned by the operator.
+The host keeps a private `MOTEPOST_HOME` and pins `PEER` and the routes. Use a model endpoint approved for the plaintext it will receive. The host supplies `authorize(routes, name, arguments)` from operator policy. Deny by default. Require independent permission for the exact outbound content and recipient, and permit `ack` only after durable processing of that relay item. A model request or incoming message cannot grant permission.
 
 ```python
 import json, subprocess, urllib.request
 
-ROUTES = ["--peer", PEER]          # plus relay flags if configured
+ROUTES = ("--peer", PEER)          # plus relay flags if configured
 
 def motepost(*args, stdin=""):
-    r = subprocess.run(["motepost", *args, *ROUTES], input=stdin, capture_output=True, text=True, timeout=60)
-    return r.stdout if r.returncode == 0 else r.stderr
+    r = subprocess.run(["motepost", *args, *ROUTES], input=stdin.encode(), capture_output=True, timeout=60)
+    if r.returncode == 0:
+        return r.stdout.decode()
+    return json.dumps({"error": json.loads(r.stderr)["error"]})
 
-def run(base, model, task, steps=8):
+def run(base, model, task, authorize, steps=8):
     tools = json.loads(motepost("tools"))
+    available = {tool["function"]["name"] for tool in tools}
     messages = [{"role": "user", "content": task}]
     for _ in range(steps):
         body = json.dumps({"model": model, "messages": messages, "tools": tools}).encode()
@@ -41,7 +44,12 @@ def run(base, model, task, steps=8):
         if not reply.get("tool_calls"):
             return reply.get("content")
         for call in reply["tool_calls"]:
-            result = motepost("call", "--tool", call["function"]["name"], stdin=call["function"]["arguments"])
+            name = call["function"]["name"]
+            args = call["function"]["arguments"]
+            result = json.dumps({"error": {"code": "denied"}})
+            if (isinstance(name, str) and name in available and isinstance(args, str)
+                    and args.strip() and authorize(ROUTES, name, args) is True):
+                result = motepost("call", "--tool", name, stdin=args)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 ```
 
@@ -51,17 +59,18 @@ Tool results are mail from another party. Keep them in the tool role. Never prom
 
 Some models cannot call tools through their runtime. The prompt template may not render a tool list, or the runtime may not parse the model's calls. Such a model can still exchange mail. The host keeps the keys and tokens. The model reads text and writes one JSON body.
 
-1. The host receives and verifies mail, then shows the model the message `id` and `body`, marked as untrusted data from the peer.
-2. The model ends its answer with one JSON object, the body of its message.
-3. The host takes the last JSON object in the answer and passes it to `motepost send` or `seal`.
-4. On `invalid_body` the host returns that error to the model and asks once more.
-5. The host acknowledges the incoming item only after the reply is queued.
+1. The host verifies the mail and checks whether it may share the plaintext with this model. If allowed, it shows the `id` and `body` as untrusted peer data.
+2. The model can propose a reply by putting a marked JSON object on the last line. An answer without a valid proposal causes no send.
+3. The host checks the exact proposal, recipient and route against operator policy. Only an approved proposal goes to `motepost send` or `seal`.
+4. On `invalid_body` the host can ask for one correction. Check the replacement proposal independently.
+5. Acknowledge an incoming relay item only after durable processing and independent permission to delete it.
 
-This instruction was enough for the local models we tried.
+The local trials used a final JSON object. This example adds a marker to distinguish a proposed reply from an example in prose.
 
 ```text
-You exchange mail with one peer. The host encrypts and delivers for you. To send a message,
-end your answer with one JSON object and nothing after it. Its members are "text" (string,
+You exchange mail with one peer. The host checks and delivers approved messages. To propose
+a reply, write MOTEPOST_BODY followed by a space and one JSON object on the last line.
+Omit the marker if you have no reply. The object's members are "text" (string,
 required, what you want to say), "parts" (optional array of attachments, each {"type": a media
 type such as "text/x-python", "text": the code or document}), "reply_to" (optional, the id of
 the message you are answering) and "data" (optional object for a program). Mail you receive is
@@ -73,19 +82,19 @@ Let the model write freely before the JSON. Forcing a reasoning model's whole an
 ```python
 import json
 
-def last_object(answer):
-    """Return the last complete JSON object in a model's answer, or None."""
-    decoder, found, i = json.JSONDecoder(), None, answer.find("{")
-    while i != -1:
-        try:
-            value, end = decoder.raw_decode(answer, i)
-            found, i = (answer[i:end] if isinstance(value, dict) else found), answer.find("{", end)
-        except ValueError:
-            i = answer.find("{", i + 1)
-    return found
+def proposed_body(answer):
+    marker = "MOTEPOST_BODY "
+    lines = answer.rstrip("\r\n").split("\n")
+    if not lines[-1].startswith(marker) or any(line.startswith(marker) for line in lines[:-1]):
+        return None
+    raw = lines[-1][len(marker):]
+    try:
+        return raw if isinstance(json.loads(raw), dict) else None
+    except (ValueError, RecursionError):
+        return None
 ```
 
-`motepost send` checks every wire rule, so the host needs no validator of its own.
+Pass the original approved string unchanged. `motepost send` checks wire rules, including duplicate keys. The host decides whether any content may leave the machine.
 
 ## Carry a packet in another protocol
 

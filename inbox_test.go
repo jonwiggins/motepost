@@ -109,6 +109,51 @@ func TestConcurrentInitAndAccept(t *testing.T) {
 	}
 }
 
+func TestPruneAfterMisplacedRestore(t *testing.T) {
+	b, err := LoadInbox(filepath.Join(t.TempDir(), "home"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := identity(t)
+	stored := time.Unix(1700000000, 0)
+	short, err := a.Seal(b.Address(), []byte(`{"text":"short"}`), 60, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := a.Seal(b.Address(), []byte(`{"text":"live"}`), MaxTTL, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := b.Accept(a.Address(), live, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A restore put a different valid packet from the same sender under
+	// this ID. Its shorter lifetime cannot expire the live reservation.
+	path := filepath.Join(b.dir(a.Address()), m.ID)
+	if err := os.WriteFile(path, []byte(short), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, stored, stored); err != nil {
+		t.Fatal(err)
+	}
+	later := stored.Add(3 * time.Minute)
+	for _, now := range []time.Time{stored.Add(-3 * time.Minute), stored, later} {
+		if got, err := b.Read(a.Address(), m.ID, now); got != nil || !errors.Is(err, ErrPacket) {
+			t.Errorf("misplaced packet at %v: %v", now, err)
+		}
+	}
+	if n, err := b.Prune(a.Address(), later); n != 0 || !errors.Is(err, ErrPacket) {
+		t.Errorf("pruned a live reservation: %d %v", n, err)
+	}
+	if _, err := b.Accept(a.Address(), live, later); !errors.Is(err, ErrReplay) {
+		t.Errorf("lost replay record: %v", err)
+	}
+	if n, err := b.Prune(a.Address(), stored.Add(staleAfter)); n != 1 || err != nil {
+		t.Errorf("did not prune the stale record: %d %v", n, err)
+	}
+}
+
 func TestPruneRemovesAStalePacketThatNoLongerVerifies(t *testing.T) {
 	b, err := LoadInbox(filepath.Join(t.TempDir(), "home"), true)
 	if err != nil {

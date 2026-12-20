@@ -219,44 +219,44 @@ func CheckOffer(raw []byte, issuer, peer string, now time.Time) (*Offer, error) 
 
 // Seal verifies a one-time offer before encrypting. The caller must atomically
 // mark the offer spent before releasing any ciphertext to the transport.
-func (i *pqIdentity) Seal(to string, offer, body []byte, ttl int, now time.Time) (string, *Offer, error) {
+func (i *pqIdentity) Seal(to string, offer, body []byte, ttl int, now time.Time) (string, string, *Offer, error) {
 	if ttl < 1 || ttl > MaxTTL {
-		return "", nil, ErrTTL
+		return "", "", nil, ErrTTL
 	}
 	if !validBody(body) {
-		return "", nil, ErrBody
+		return "", "", nil, ErrBody
 	}
 	o, err := CheckOffer(offer, to, i.Address(), now)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 	key, _ := decode(o.Key)
 	pk, err := pqKEM.NewPublicKey(key)
 	if err != nil {
-		return "", nil, ErrOffer
+		return "", "", nil, ErrOffer
 	}
 	var id [16]byte
 	rand.Read(id[:])
 	m := Message{Version: 2, ID: hex.EncodeToString(id[:]), From: i.Address(), To: to, Created: now.Unix(), Expires: min(o.Expires, now.Unix()+int64(ttl)), Body: body, OfferID: o.ID}
 	raw, err := json.Marshal(m)
 	if err != nil {
-		return "", nil, ErrBody
+		return "", "", nil, ErrBody
 	}
 	raw = append(raw, strings.Repeat(" ", (-len(raw))&255)...)
 	auth, err := i.sign("message", raw)
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 	enc, s, err := hpke.NewSender(pk, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(PQSuite))
 	if err != nil || len(enc) != encapsulationSize {
-		return "", nil, ErrOffer
+		return "", "", nil, ErrOffer
 	}
 	header, _ := hex.DecodeString(o.ID)
 	ct, err := s.Seal(append([]byte(pqPrefix), header...), append(auth, raw...))
 	if err != nil {
-		return "", nil, ErrPacket
+		return "", "", nil, ErrPacket
 	}
-	return pqPrefix + b64.EncodeToString(append(append(header, enc...), ct...)), o, nil
+	return pqPrefix + b64.EncodeToString(append(append(header, enc...), ct...)), m.ID, o, nil
 }
 
 func splitPQ(packet string) ([]byte, error) {

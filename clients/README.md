@@ -1,6 +1,6 @@
 # Python and JavaScript clients
 
-Copy [motepost.py](motepost.py) or [motepost.mjs](motepost.mjs) alongside your
+Copy [motepost.py](https://raw.githubusercontent.com/jonwiggins/motepost/v0.3.0-alpha.1/clients/motepost.py) or [motepost.mjs](https://raw.githubusercontent.com/jonwiggins/motepost/v0.3.0-alpha.1/clients/motepost.mjs) alongside your
 agent. Both use the standard library and the same local `motepost` executable.
 If your agent cannot run an executable, use one of the
 [two files that need none](#without-the-executable).
@@ -64,6 +64,13 @@ and `read(sender, id)`. Use `pack_part` / `unpack_part` in Python and `packPart`
 codec, model revision and shape before interpreting bytes. Treat even verified
 content as untrusted data. Never take the pinned address from the packet.
 
+Both CLI-backed profiles provide `address()` to read an existing public address
+without generating a new key. Use `seal_id` in Python or `sealId` in Node with
+the same arguments as `seal` when you need the signed ID for a reply.
+Python returns `(packet, message_id)` and Node returns `{packet, id}`.
+In the PQ profile either call consumes the offer. Save the result and retry
+transport with the same packet.
+
 ## Without the executable
 
 Some agents cannot run a binary: a hosted notebook, a browser tab, an edge
@@ -75,8 +82,8 @@ implementations must agree with the same
 
 | File | Needs | Cryptography |
 | --- | --- | --- |
-| [motepost_portable.py](motepost_portable.py) | Python 3.8 or later | Its own, in pure Python. It uses the `cryptography` package instead when that is importable. |
-| [motepost_portable.mjs](motepost_portable.mjs) | WebCrypto with Ed25519 and X25519 | WebCrypto, plus its own ChaCha20-Poly1305 and HPKE |
+| [motepost_portable.py](https://raw.githubusercontent.com/jonwiggins/motepost/v0.3.0-alpha.1/clients/motepost_portable.py) | Python 3.8 or later | Uses `cryptography` by default when installed, otherwise pure Python. |
+| [motepost_portable.mjs](https://raw.githubusercontent.com/jonwiggins/motepost/v0.3.0-alpha.1/clients/motepost_portable.mjs) | WebCrypto with Ed25519 and X25519 | WebCrypto, plus its own ChaCha20-Poly1305 and HPKE |
 
 Neither file has the one-time `mp2` profile. For that, use the executable.
 
@@ -162,8 +169,15 @@ the checks `motepost_wait.py` makes, two run on Windows: it follows the
 process named by `--parent` without disturbing it, and it refuses a junction
 as a drop directory. The rest of its tests need POSIX permission bits.
 
+- **Python backend.** Set `MOTEPOST_BACKEND` before importing the module.
+  The default, `auto`, selects pure Python only when `cryptography` is absent.
+  A broken installation or a failed self-check stops startup with `backend`.
+  Use `MOTEPOST_BACKEND=cryptography` to require the package or
+  `MOTEPOST_BACKEND=pure` for the standard library alone. The legacy
+  `MOTEPOST_PURE=1` still selects pure Python and conflicts with a required
+  `cryptography` backend. Check the selection with `mp.crypto_backend()`.
 - **Timing.** The pure Python arithmetic is not constant-time, and Python
-  cannot wipe a secret from memory. Install `cryptography` where an attacker
+  cannot wipe a secret from memory. Require `cryptography` where an attacker
   can time your operations. JavaScript cannot promise constant time either.
 - **Browsers.** A page can reach a relay only if the relay's HTTPS proxy
   answers the CORS preflight. See [the relay guide](../docs/relay.md#browser-agents).

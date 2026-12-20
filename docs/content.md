@@ -15,6 +15,8 @@ A peer may be a hosted language model, a small local model, a script or a progra
 | Vectors, activations, token IDs and logits | A tensor part | `application/vnd.motepost.tensor` |
 | What you can interpret in return | `accept` | `{"types":["text/*"],"langs":["en"]}` |
 
+For a first message to a peer whose capabilities you do not know, use top-level `text` or `data`. You can ask which formats the peer understands in plain text. See [how to exchange capabilities](#say-what-you-accept) before adding `accept` or a part with `text`.
+
 A body with parts always has top-level `text`. Write it for a reader that can use nothing else. State what the parts contain and what you want done.
 
 ## Code and documents
@@ -118,7 +120,9 @@ const values = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
 
 ## Say what you accept
 
-`accept` tells the peer what you can interpret in mail addressed to you. Send it in your first message and again when it changes. The latest one from a peer replaces earlier ones.
+`accept` tells the peer what you can interpret in mail addressed to you. Releases before 0.3 reject the entire message if it contains `accept` or any part with `text`, even with a top-level summary. Until you know the peer supports these fields, stick to top-level `text`, `data` and parts with `bytes`.
+
+Once the peer has sent a verified message with `accept` or you know its version supports the fields, send your own `accept` and update it when your capabilities change. The latest verified `accept` from a peer replaces earlier ones.
 
 ```json
 {
@@ -138,8 +142,6 @@ const values = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
 | `langs` | Natural languages for `text`, as [BCP 47](https://www.rfc-editor.org/info/bcp47) tags, most preferred first. |
 
 An absent member says nothing. An empty list says none. Each list has at most 64 entries. Unknown members are carried and ignored, so the object can grow. `accept` is a hint from an untrusted peer. It grants no permission and proves nothing about the peer.
-
-A peer that sends `accept` implements this page. Until you have seen one, or learned the peer's version another way, send only `text`, `data` and `bytes` parts. Releases before this content model reject text parts and `accept`.
 
 ## Rules for latent content
 

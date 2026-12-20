@@ -31,7 +31,7 @@ func TestPQProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(o)
-	packet, verified, err := a.Seal(b.Address(), raw, []byte(`{"data":{"ok":true}}`), DefaultTTL, instant)
+	packet, sentID, verified, err := a.Seal(b.Address(), raw, []byte(`{"data":{"ok":true}}`), DefaultTTL, instant)
 	if err != nil || verified.ID != o.ID {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestPQProfile(t *testing.T) {
 		t.Fatal("signing key decrypted")
 	}
 	m, err := key.Verify(a.Address(), packet, seed, instant)
-	if err != nil || m.Version != 2 || m.OfferID != o.ID || m.Expires != instant.Unix()+30 || m.From != a.Address() || m.To != b.Address() {
+	if err != nil || m.Version != 2 || m.ID != sentID || m.OfferID != o.ID || m.Expires != instant.Unix()+30 || m.From != a.Address() || m.To != b.Address() {
 		t.Fatal("binding", err)
 	}
 	if _, err := b.Verify(a.Address(), packet, seed, instant.Add(30*time.Second)); !errors.Is(err, ErrExpired) {

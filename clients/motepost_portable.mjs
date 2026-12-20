@@ -975,7 +975,6 @@ function clock(now) {
 }
 
 const GUARD = Symbol("Identity");
-let hooksOf;
 
 /**
  * One classic identity: an Ed25519 signing key and an independent X25519
@@ -1178,14 +1177,6 @@ export class Identity {
     }
     if (!plain) throw fault("invalid_packet");
     return { signature: plain.subarray(0, 64), signed: plain.subarray(64) };
-  }
-
-  static {
-    // Private methods are reachable only from inside the class body.
-    hooksOf = (identity) => ({
-      wrap: (peer, signed) => identity.#wrap(peer, signed),
-      unwrap: (packet) => identity.#unwrap(packet),
-    });
   }
 }
 
@@ -1483,32 +1474,3 @@ export function readTensor(part) {
   if (!tensor) throw fault("invalid_body");
   return { ...tensor, data: bytes };
 }
-
-// ---------------------------------------------------------------- test hooks
-
-/**
- * @internal Hooks for clients/test_portable.mjs. This is not public API and
- * may change without notice. `wrap` signs and seals arbitrary bytes without
- * checking them.
- */
-export const _test = {
-  /** One 64-byte ChaCha20 block, RFC 8439 section 2.3. */
-  chacha20Block: (key, counter, nonce) => chacha20(key, nonce, counter, new Uint8Array(64)),
-  poly1305,
-  aeadSeal,
-  aeadOpen,
-  /** HPKE Seal with a fixed 32-byte ephemeral private key. */
-  async hpkeSeal(recipientPublic, info, aad, plaintext, ephemeral) {
-    return hpkeSeal(await subtleCrypto(), recipientPublic, info, aad, plaintext, ephemeral);
-  },
-  /** HPKE Open with a raw 32-byte recipient private key. */
-  async hpkeOpen(recipientSecret, info, aad, sealed) {
-    const subtle = await subtleCrypto();
-    const { key, publicKey } = await importPrivate(subtle, "X25519", recipientSecret, ["deriveBits"]);
-    return hpkeOpen(subtle, key, publicKey, info, aad, sealed);
-  },
-  /** Sign exact bytes as `identity` and seal them for address `to`, with no validation. */
-  wrap: (identity, to, signed) => hooksOf(identity).wrap(parseAddress(to), signed),
-  /** Decrypt a packet addressed to `identity` without verifying it. */
-  unwrap: (identity, packet) => hooksOf(identity).unwrap(packet),
-};

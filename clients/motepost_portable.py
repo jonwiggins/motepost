@@ -15,10 +15,10 @@ Security notice
     The pure path exists for sandboxes where nothing can be installed. Do not
     use it where an adversary can time your operations.
 
-    If the third-party package `cryptography` is importable, X25519, Ed25519
-    and ChaCha20-Poly1305 use it automatically. It is faster and
-    constant-time. Set the environment variable MOTEPOST_PURE=1 to force the
-    pure path. `crypto_backend()` reports which one is active.
+    By default the module uses `cryptography` for X25519, Ed25519 and
+    ChaCha20-Poly1305 if installed. A broken installation stops startup.
+    Set MOTEPOST_BACKEND=cryptography to require it, or MOTEPOST_BACKEND=pure
+    for the standard library path. `crypto_backend()` reports the selection.
 
 Trust
     Pin both addresses through an independent authenticated channel. `verify`
@@ -99,7 +99,7 @@ class MotePostError(Exception):
     `invalid_body`, `invalid_id`, `invalid_ttl`, `expired`, `future`,
     `replay`, `too_large`, `not_initialized`, `permissions`, `not_found`,
     `unauthorized`, `full`, `unavailable`, `invalid_response`,
-    `relay_config`, `io` or, from the command line only, `usage`.
+    `relay_config`, `backend`, `io` or, from the command line only, `usage`.
     For `replay`, `id` is the signed message ID to pass to `Inbox.read`.
     Use the code for control flow. `message` is for people.
     """
@@ -461,27 +461,27 @@ def _accelerated() -> Tuple[Any, ...]:
 
 
 def _select_backend(name: Optional[str] = None) -> str:
-    """Choose `pure`, `cryptography`, or by default whichever is available.
+    """In auto mode only an absent package permits the pure implementation."""
+    from importlib.util import find_spec
 
-    Asking for `cryptography` raises if it cannot be used. Tests use this to
-    run both paths in one process.
-    """
     global _x25519, _x25519_public, _ed25519_public, _ed25519_sign
     global _ed25519_verify, _aead_seal, _aead_open, _BACKEND
     if name is None:
-        name = "pure" if os.environ.get("MOTEPOST_PURE", "") not in ("", "0") else "auto"
+        name = os.environ.get("MOTEPOST_BACKEND", "auto")
+        if os.environ.get("MOTEPOST_PURE", "") not in ("", "0"):
+            if name not in ("auto", "pure"):
+                raise ValueError("conflicting backend selections")
+            name = "pure"
     if name not in ("pure", "cryptography", "auto"):
         raise ValueError("unknown crypto backend")
-    functions = None
-    if name != "pure":
-        try:
-            functions = _accelerated()
-        except Exception:
-            if name == "cryptography":
-                raise
-    _BACKEND = "pure" if functions is None else "cryptography"
+    if name == "auto":
+        name = "pure" if find_spec("cryptography") is None else "cryptography"
+    # A missing submodule, unavailable algorithm or failed self-check must
+    # stop startup before any identity is loaded. Never retry on the pure path.
+    functions = _PURE if name == "pure" else _accelerated()
     (_x25519, _x25519_public, _ed25519_public, _ed25519_sign,
-     _ed25519_verify, _aead_seal, _aead_open) = functions or _PURE
+     _ed25519_verify, _aead_seal, _aead_open) = functions
+    _BACKEND = name
     return _BACKEND
 
 
@@ -490,7 +490,14 @@ def crypto_backend() -> str:
     return _BACKEND
 
 
-_select_backend()
+try:
+    _select_backend()
+except Exception:
+    _startup_error = "check MOTEPOST_BACKEND and the cryptography installation"
+    if __name__ == "__main__":
+        sys.stderr.write(json.dumps({"error": {"code": "backend", "message": _startup_error}}) + "\n")
+        sys.exit(1)
+    raise MotePostError("backend", _startup_error) from None
 
 
 # --------------------------------------------------------------------------
@@ -1312,6 +1319,10 @@ class Identity:
         stateless and accepts the same packet again. Use `open` or
         `Inbox.open` unless you keep your own record of `(to, from, id)`.
         """
+        return self._verify(sender, packet, now, expected_id=None)
+
+    def _verify(self, sender: str, packet: str, now: Optional[int],
+                expected_id: Optional[str]) -> Dict[str, Any]:
         sign_public, _ = _address_keys(sender)
         clock = _clock(now)
         if isinstance(packet, (bytes, bytearray)):
@@ -1332,6 +1343,9 @@ class Identity:
                 raise _Reject("signed for another sender or recipient")
         except _Reject as err:
             raise MotePostError("invalid_packet", "%s: %s" % (_MSG_PACKET, err)) from None
+        # A misplaced packet's expiry cannot retire another ID's replay record.
+        if expected_id is not None and message["id"] != expected_id:
+            raise MotePostError("invalid_packet", _MSG_PACKET)
         if message["created"] > clock + _FUTURE_SKEW:
             raise MotePostError("future", "message created too far in the future")
         if clock >= message["expires"]:
@@ -1619,10 +1633,7 @@ class Inbox:
             data = _read_limited(path, MAX_PACKET)
         except OSError:
             raise _io_error() from None
-        message = self._identity.verify(sender, data.decode("latin-1"), now)
-        if message["id"] != message_id:
-            raise MotePostError("invalid_packet", _MSG_PACKET)
-        return message
+        return self._identity._verify(sender, data.decode("latin-1"), now, expected_id=message_id)
 
     def prune(self, sender: str, now: Optional[int] = None) -> int:
         """Remove this sender's packets that expired at least two minutes ago. Returns how many.

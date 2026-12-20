@@ -113,7 +113,15 @@ func (s server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var err error
 		packet, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxPacket))
 		if err != nil {
-			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			// A size violation is permanent. A truncated or timed-out
+			// upload may succeed when the same packet is sent again.
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				w.WriteHeader(http.StatusRequestEntityTooLarge)
+			} else {
+				w.Header().Set("Connection", "close")
+				w.WriteHeader(http.StatusRequestTimeout)
+			}
 			return
 		}
 		if !validPacket(packet) {

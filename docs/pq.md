@@ -15,6 +15,12 @@ The recipient goes first. They issue a signed **offer** containing a fresh publi
 
 The body format is shared. Keep pinned addresses for the two profiles separate. Never retry verification with another profile.
 
+Check an existing identity with `motepost pq address`. To match a reply,
+use `motepost pq seal --format json` with the same recipient and offer
+arguments as plain `seal`. Store both `packet` and `message_id` before
+transport. A successful `pq send` returns the signed `message_id` and the
+relay handle `id`. Never reseal to rediscover an ID.
+
 ## Try it offline
 
 `motepost pq demo` runs in a temporary directory. For a complete exchange with a POSIX shell and jq, run the following example. The two roles share a private lab directory only for this demonstration.

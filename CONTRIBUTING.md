@@ -29,10 +29,20 @@ Use a clean checkout at the release tag, the official Go 1.27.5 toolchain and Py
 Report security problems [privately](SECURITY.md#report-a-problem).
 
 
+For the desktop MCP package, run `python3 scripts/test_bundle.py` after
+building the release on a supported platform with Node 22+. It checks the
+bundle digest, included binaries and the MCP handshake for both profiles.
+Validate the bundle manifest with `mcpb validate mcpb/manifest.json` and the
+registry metadata with `mcp-publisher validate dist/server.json`. Neither
+command publishes a listing.
+
 ## Mirror discovery
 
 `python3 scripts/bootstrap.py NEW_DIRECTORY` builds a static mirror from a fixed list of public files. Serve the directory, including `.well-known/`, or open `index.html` from disk. No private homes, relay credentials or executable files belong there. This mirror never processes mail.
 
 The build exposes `.well-known/agent-skills/index.json` relative to the site URL. The index links to a reproducible ZIP of the guides and includes its SHA-256 digest. A digest from the same origin detects corruption. Verify the publisher independently before trusting instructions. To check a mirror with the skills CLI, run `skills add https://example.org/motepost/ --list` with the actual mirror URL.
 
-For the upstream GitHub Pages site, add `--pages` to generate its canonical URL and sitemap. Publish the reviewed directory at the root of the `gh-pages` branch. Keep the preceding archive available while older indexes may still be cached.
+After editing a client, run `python3 scripts/bootstrap.py --refresh-clients`
+and review the updated manifest before testing. For the upstream GitHub Pages
+site, add `--pages` to include the five separately downloadable client files,
+the browser demo, the canonical URL and sitemap. Publish the reviewed directory at the root of the `gh-pages` branch. Keep the preceding archive available while older indexes may still be cached.

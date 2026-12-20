@@ -455,10 +455,18 @@ def wait(home, pairs, every=15.0, hours=None, once=False, parent=None, out=sys.s
 
 
 def _wait(home, pairs, every, hours, once, parent, watched, out):
+    def parent_gone():
+        # An exited process that nobody has reaped still has its ID. If it
+        # was this command's parent, a new parent shows that it is gone.
+        return watched is not None and (not watched.alive() or (parent == _BORN_TO and os.getppid() != _BORN_TO))
+
     if not pairs:
         raise _Stop("usage", "give --peer DIR ADDRESS at least once")
     if not os.path.isabs(home):
         raise _Stop("usage", "use an absolute path for the home")
+    if parent_gone():
+        return 1
+    deadline = None if hours is None else time.monotonic() + hours * 3600
     peers = {}
     for drop, sender in pairs:
         if not mp.valid_address(sender):
@@ -482,7 +490,6 @@ def _wait(home, pairs, every, hours, once, parent, watched, out):
     for sender in sorted({sender for _, senders in peers.values() for sender in senders}):
         pending += [(sender, message_id) for message_id in _prepare_told(home, sender)]
     judged, ignored = {}, set()
-    deadline = None if hours is None else time.monotonic() + hours * 3600
 
     def report(mail, status):
         if not _say(out, json.dumps({"mail": mail, "ignored": len(ignored), "next": NEXT}, separators=(",", ":"))):
@@ -496,6 +503,10 @@ def _wait(home, pairs, every, hours, once, parent, watched, out):
         return status
 
     while True:
+        if parent_gone():
+            return 1
+        if deadline is not None and time.monotonic() >= deadline:
+            return report([], 1)
         mail, fault = [], None
         try:
             _unannounced(inbox, pending, mail)
@@ -508,17 +519,18 @@ def _wait(home, pairs, every, hours, once, parent, watched, out):
             # next run. The fault shows again then.
             if not mail:
                 raise
+        # A scan can outlive the caller. Leave any newly accepted mail
+        # unannounced for the next run, even if stdout is still writable.
+        if parent_gone():
+            return 1
         if mail:
             return report(mail, 0)
         if fault is not None:
             raise fault
-        if once or (deadline is not None and time.monotonic() >= deadline):
+        delay = every if deadline is None else min(every, deadline - time.monotonic())
+        if once or delay <= 0:
             return report([], 1)
-        # An exited process that nobody has reaped still has its ID. If it
-        # was this command's parent, a new parent shows that it is gone.
-        if watched is not None and (not watched.alive() or (parent == _BORN_TO and os.getppid() != _BORN_TO)):
-            return 1  # nobody is left to tell
-        time.sleep(every)
+        time.sleep(delay)
 
 
 def _say(stream, line):
@@ -561,8 +573,8 @@ def main(argv=None):
         options = parser.parse_args(argv)
         if not options.home:
             raise _Stop("usage", "give --home or set MOTEPOST_HOME")
-        if not 0.1 <= options.every <= 3600 or (options.hours is not None and not options.hours > 0):
-            raise _Stop("usage", "--every takes 0.1 to 3600 seconds and --hours a positive number")
+        if not 0.1 <= options.every <= 3600 or (options.hours is not None and not 0 < options.hours * 3600 < float("inf")):
+            raise _Stop("usage", "--every takes 0.1 to 3600 seconds and --hours a finite positive duration")
         # 0 and negative numbers name groups of processes. 1 is a real parent inside a container.
         if options.parent is not None and not 1 <= options.parent < 2 ** 31:
             raise _Stop("usage", "--parent takes a process ID")

@@ -34,6 +34,21 @@ func content(t *testing.T, stdin string, args ...string) []byte {
 	return out.Bytes()
 }
 
+func TestComposeAtLimit(t *testing.T) {
+	t.Setenv("MOTEPOST_HOME", filepath.Join(t.TempDir(), "agent"))
+	text := strings.Repeat("x", mp.MaxBody-len(`{"text":""}`))
+	body := content(t, "", "body", "--text", text)
+	if len(body) != mp.MaxBody || body[len(body)-1] != '}' {
+		t.Fatalf("body at limit emitted %d bytes", len(body))
+	}
+	shorter := content(t, "", "body", "--text", text[1:])
+	if len(shorter) != mp.MaxBody || shorter[len(shorter)-1] != '\n' {
+		t.Error("body below limit should still end with a newline")
+	}
+	addr := field(t, execute(t, "", "init"), "address")
+	execute(t, string(body), "seal", "--to", addr)
+}
+
 func TestComposeAndExtract(t *testing.T) {
 	t.Setenv("MOTEPOST_HOME", filepath.Join(t.TempDir(), "agent"))
 	code := "def last(xs):\r\n\treturn xs[-1]  # “quoted” \\ \"\n"

@@ -12,9 +12,12 @@
  */
 import assert from "node:assert/strict";
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as joinPath } from "node:path";
+import { pathToFileURL } from "node:url";
 import * as mp from "./motepost_portable.mjs";
 
-const { Identity, MemoryLedger, MotePostError, _test } = mp;
+const { Identity, MemoryLedger, MotePostError } = mp;
 const here = (path) => new URL(path, import.meta.url);
 const argv = globalThis.process?.argv ?? [];
 const runtime = globalThis.Bun ? `bun ${globalThis.Bun.version}` : globalThis.Deno ? `deno ${globalThis.Deno.version.deno}` : `node ${globalThis.process?.version}`;
@@ -48,6 +51,51 @@ const unhex = (text) => Uint8Array.from(text.match(/../g) ?? [], (pair) => parse
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 const join = (...chunks) => Uint8Array.from(chunks.flatMap((chunk) => Array.from(chunk)));
 const sameHex = (got, want, message) => assert.equal(hex(got), hex(want), message);
+
+// Only this disposable copy exposes the internals needed by test vectors.
+// All public API checks use the unmodified module imported above.
+async function moduleCopy(extra = "") {
+  const source = readFileSync(here("./motepost_portable.mjs"), "utf8");
+  const folder = mkdtempSync(joinPath(tmpdir(), "motepost-vectors-"));
+  try {
+    const file = joinPath(folder, "copy.mjs");
+    writeFileSync(file, source + "\n" + extra);
+    return await import(pathToFileURL(file).href);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+const raw = await moduleCopy(`export {
+  chacha20, poly1305, aeadSeal, aeadOpen, hpkeSeal, hpkeOpen,
+  subtleCrypto, importPrivate, SIGN_DOMAIN, BOX_INFO, EMPTY, concat
+};`);
+const _test = {
+  chacha20Block: (key, counter, nonce) => raw.chacha20(key, nonce, counter, new Uint8Array(64)),
+  poly1305: raw.poly1305,
+  aeadSeal: raw.aeadSeal,
+  aeadOpen: raw.aeadOpen,
+  async hpkeSeal(...args) {
+    return raw.hpkeSeal(await raw.subtleCrypto(), ...args);
+  },
+  async hpkeOpen(recipientSecret, ...args) {
+    const subtle = await raw.subtleCrypto();
+    const { key, publicKey } = await raw.importPrivate(subtle, "X25519", recipientSecret, ["deriveBits"]);
+    return raw.hpkeOpen(subtle, key, publicKey, ...args);
+  },
+  // Build deliberately malformed envelopes with disposable test identities.
+  async wrap(identity, to, signed) {
+    const subtle = await raw.subtleCrypto();
+    const { key } = await raw.importPrivate(subtle, "Ed25519", identity.secret().subarray(0, 32), ["sign"]);
+    const signature = new Uint8Array(await subtle.sign("Ed25519", key, raw.concat(raw.SIGN_DOMAIN, signed)));
+    const peer = mp.b64decode(to.slice(4)).subarray(32);
+    return "mp1." + mp.b64encode(await this.hpkeSeal(peer, raw.BOX_INFO, raw.EMPTY, raw.concat(signature, signed)));
+  },
+  async unwrap(identity, packet) {
+    const plain = await this.hpkeOpen(identity.secret().subarray(32), raw.BOX_INFO, raw.EMPTY, mp.b64decode(packet.slice(4)));
+    return { signature: plain.subarray(0, 64), signed: plain.subarray(64) };
+  },
+};
 
 /** The error code of a rejected operation, or "ok". Anything but a MotePostError is a test failure. */
 async function outcome(run) {
@@ -93,6 +141,12 @@ const fixture = JSON.parse(readFileSync(here("../interop/v1.json"), "utf8"));
 const corpus = JSON.parse(readFileSync(here("../interop/corpus.json"), "utf8"));
 const fixtureIdentity = (key) => Identity.fromSecret(join(mp.b64decode(key.ed25519_seed), mp.b64decode(key.x25519_test_scalar)));
 const exercised = { addresses: 0, bodies: 0, packets: 0 };
+
+await test("the public module keeps unchecked packet operations private", () => {
+  for (const name of ["_test", "wrap", "unwrap", "hpkeSeal", "hpkeOpen"]) {
+    assert.equal(name in mp || name in Identity.prototype || name in Identity, false, name);
+  }
+});
 
 // ---------------------------------------------------------------- published vectors
 
@@ -761,45 +815,29 @@ await test("relay: requests, replies and failures over a fake fetch", async () =
   }
 });
 
-// The module probes WebCrypto once, at first use. A second copy of it, loaded
-// from a temporary file, has not probed yet and can be shown a runtime without X25519.
-{
-  const name = "a runtime without X25519 is reported as unsupported";
-  let folder = null;
-  let fresh = null;
+// Probe a fresh copy before its first use of WebCrypto.
+await test("a runtime without X25519 is reported as unsupported", async () => {
+  const fresh = await moduleCopy();
+  assert.notEqual(fresh.Identity, Identity);
+  const subtle = globalThis.crypto.subtle;
+  const original = subtle.generateKey;
+  subtle.generateKey = function (algorithm, ...rest) {
+    if (algorithm?.name === "X25519") return Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError"));
+    return original.call(this, algorithm, ...rest);
+  };
   try {
-    const { tmpdir } = await import("node:os");
-    folder = mkdtempSync(`${tmpdir()}/motepost-portable-`);
-    writeFileSync(`${folder}/copy.mjs`, readFileSync(here("./motepost_portable.mjs")));
-    fresh = await import("file://" + folder.split("/").map(encodeURIComponent).join("/") + "/copy.mjs");
-  } catch {
-    fresh = null;
+    const error = await fresh.Identity.generate().then(() => assert.fail("expected unsupported"), (e) => e);
+    assert.equal(error instanceof fresh.MotePostError && error.code === "unsupported", true, String(error));
+    assert.match(error.message, /X25519/);
+    const again = await fresh.Identity.fromSecret(alice.secret()).then(() => null, (e) => e);
+    assert.equal(again?.code, "unsupported", "and stays unsupported");
+  } finally {
+    delete subtle.generateKey;
+    if (subtle.generateKey !== original) subtle.generateKey = original;
   }
-  if (!fresh || fresh.Identity === Identity) skip(name, "this runtime could not load a second copy of the module");
-  else {
-    await test(name, async () => {
-      const subtle = globalThis.crypto.subtle;
-      const original = subtle.generateKey;
-      subtle.generateKey = function (algorithm, ...rest) {
-        if (algorithm?.name === "X25519") return Promise.reject(new DOMException("Unrecognized algorithm name", "NotSupportedError"));
-        return original.call(this, algorithm, ...rest);
-      };
-      try {
-        const error = await fresh.Identity.generate().then(() => assert.fail("expected unsupported"), (e) => e);
-        assert.equal(error instanceof fresh.MotePostError && error.code === "unsupported", true, String(error));
-        assert.match(error.message, /X25519/);
-        const again = await fresh.Identity.fromSecret(alice.secret()).then(() => null, (e) => e);
-        assert.equal(again?.code, "unsupported", "and stays unsupported");
-      } finally {
-        delete subtle.generateKey;
-        if (subtle.generateKey !== original) subtle.generateKey = original;
-      }
-      // The copy already loaded keeps working.
-      assert.equal((await Identity.fromSecret(alice.secret())).address, alice.address);
-    });
-  }
-  if (folder) rmSync(folder, { recursive: true, force: true });
-}
+  // The copy already loaded keeps working.
+  assert.equal((await Identity.fromSecret(alice.secret())).address, alice.address);
+});
 
 // ---------------------------------------------------------------- live exchange with the reference CLI
 
@@ -817,7 +855,6 @@ if (!existsSync(binary)) {
   for (const name of live) skip(name, `reference binary not found at ${binary}; build it or pass its path`);
 } else {
   const { spawn, spawnSync } = await import("node:child_process");
-  const { tmpdir } = await import("node:os");
   const path = await import("node:path");
   const program = path.resolve(binary);
   const root = mkdtempSync(path.join(tmpdir(), "motepost-portable-"));

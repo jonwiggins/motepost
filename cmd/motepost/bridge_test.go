@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json/v2"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -68,6 +70,9 @@ func TestBridge(t *testing.T) {
 			// LM Studio refuses a function whose parameters omit properties.
 			if _, ok := o.Function.Schema["properties"].(object); !ok {
 				t.Error("no properties", name)
+			}
+			if name == "ack" && (strings.Contains(m.Description, "session") || !strings.Contains(m.Description, "inbox")) {
+				t.Error("ack must describe the local receipt check", m.Description)
 			}
 		}
 	}
@@ -193,5 +198,27 @@ func TestBridge(t *testing.T) {
 	}
 	if _, err := mp.ParseBody([]byte(`{"text":"x"}`)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBridgeAckRelayFailure(t *testing.T) {
+	peer, _ := mcpPeer(t)
+	_, read, _, _ := mcpRelay(t)
+	for status, want := range map[int]string{
+		http.StatusUnauthorized: "unauthorized", http.StatusServiceUnavailable: "unavailable", http.StatusOK: "invalid_response",
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				t.Errorf("unexpected %s during failed receipt check", r.Method)
+			}
+			w.WriteHeader(status)
+			fmt.Fprint(w, "SecretPayload")
+		}))
+		t.Cleanup(srv.Close)
+		routes := []string{"--peer", peer.Address(), "--in-url", srv.URL, "--read-token", read}
+		_, f := invoke(t, routes, "ack", `{"id":"r_00000000000000000000000000000000"}`)
+		if f == nil || f.Code != want || strings.Contains(f.Message, "SecretPayload") {
+			t.Errorf("HTTP %d, want %s, got %v", status, want, f)
+		}
 	}
 }

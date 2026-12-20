@@ -6,7 +6,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from bootstrap import guide_zip, resources
+from bootstrap import client_files, guide_zip, resources
+from mcp_bundle import build_bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
@@ -46,6 +47,11 @@ def main():
             target = build(out, system, arch)
             assets[target.name] = hashlib.sha256(target.read_bytes()).hexdigest()
             print(target.name, target.stat().st_size, flush=True)
+    for name, data in sorted(client_files().items()):
+        (out / name).write_bytes(data)
+        assets[name] = hashlib.sha256(data).hexdigest()
+    for path in build_bundle(out, contract["version"]):
+        assets[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     # A deterministic offline guide. No executable, relay state or private credentials.
     bundle = out / "motepost-guide.zip"
     bundle.write_bytes(guide_zip(resources()))

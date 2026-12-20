@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -171,6 +172,31 @@ func TestAuthorizationAndPacketShape(t *testing.T) {
 	}
 }
 
+func TestInterruptedUploadIsRetryable(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "boxes")
+	dir := newBox(t, root, "a")
+	h, err := NewServer(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := clientFor(t, "https://example.org", dir, "write").token
+	for _, interrupted := range []error{io.ErrUnexpectedEOF, os.ErrDeadlineExceeded} {
+		// Even a syntactically complete packet must not be stored when
+		// the transport reported an interrupted upload.
+		body := io.MultiReader(strings.NewReader(sample), iotest.ErrReader(interrupted))
+		r := httptest.NewRequest(http.MethodPost, route, body)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusRequestTimeout || w.Header().Get("Connection") != "close" || w.Body.Len() != 0 {
+			t.Errorf("upload interrupted by %v: got status %d, headers %v", interrupted, w.Code, w.Header())
+		}
+	}
+	if files, err := os.ReadDir(filepath.Join(dir, "packets")); err != nil || len(files) != 0 {
+		t.Fatalf("interrupted upload left files: %v %v", files, err)
+	}
+}
+
 func TestConcurrentCapacity(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "boxes")
 	dir := newBox(t, root, "a")
@@ -270,11 +296,18 @@ func TestUntrustedServer(t *testing.T) {
 		t.Fatal("leaked remote error")
 	}
 
-	// A refusal that no retry can change must not read as a temporary outage.
-	for _, status := range []int{http.StatusBadRequest, http.StatusRequestEntityTooLarge} {
-		refuse := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
-		if _, err := clientFor(t, refuse.URL, dir, "write").Post(sample); err != ErrInvalidPacket {
-			t.Fatalf("status %d: %v", status, err)
+	// An interrupted upload can be retried. Malformed or oversized packets cannot.
+	for _, tc := range []struct {
+		status int
+		want   error
+	}{
+		{http.StatusBadRequest, ErrInvalidPacket},
+		{http.StatusRequestEntityTooLarge, ErrInvalidPacket},
+		{http.StatusRequestTimeout, ErrUnavailable},
+	} {
+		refuse := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.status) }))
+		if _, err := clientFor(t, refuse.URL, dir, "write").Post(sample); err != tc.want {
+			t.Errorf("status %d: got %v, want %v", tc.status, err, tc.want)
 		}
 		refuse.Close()
 	}

@@ -11,7 +11,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -153,20 +155,27 @@ func (s *PQ) Offer(peer string, ttl int, now time.Time) ([]byte, error) {
 
 // Seal checks and consumes a verified offer before releasing a packet.
 func (s *PQ) Seal(to string, offer, body []byte, ttl int, now time.Time) (string, error) {
-	packet, o, err := s.identity.Seal(to, offer, body, ttl, now)
+	packet, _, err := s.SealID(to, offer, body, ttl, now)
+	return packet, err
+}
+
+// SealID returns the signed message ID along with the ciphertext. Neither
+// result leaves the sender until the one-time offer is durably reserved.
+func (s *PQ) SealID(to string, offer, body []byte, ttl int, now time.Time) (string, string, error) {
+	packet, id, o, err := s.identity.Seal(to, offer, body, ttl, now)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if !ValidID(o.ID) || o.From != to {
-		return "", ErrPacket
+		return "", "", ErrPacket
 	}
 	// A peer cannot exhaust another issuer's offer namespace.
 	h := sha256.Sum256([]byte(to + "\x00" + o.ID))
 	name := hex.EncodeToString(h[:]) + ".spent"
 	if err := s.reserve(name, binary.BigEndian.AppendUint64(nil, uint64(o.Expires))); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return packet, nil
+	return packet, id, nil
 }
 
 // Open verifies the expected sender and consumes the private decryption
@@ -182,11 +191,15 @@ func (s *PQ) Open(from, packet string, now time.Time) (*Message, error) {
 	if err := private(s.dir, true); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(s.dir, id+".key")
-	if err := private(path, false); err != nil {
+	f, err := openPQRecord(filepath.Join(s.dir, id+".key"))
+	if err != nil {
 		return nil, spentIfAbsent(err)
 	}
-	record, err := read(path, keySize)
+	record, err := io.ReadAll(io.LimitReader(f, keySize+1))
+	// Release the read handle before competing to rename the record.
+	if e := f.Close(); err == nil {
+		err = e
+	}
 	defer clear(record)
 	if err != nil {
 		return nil, spentIfAbsent(err)
@@ -225,6 +238,45 @@ func spentIfAbsent(err error) error {
 	return err
 }
 
+// Only retry an individual filesystem operation. Never repeat verification,
+// an exclusive reservation, or a rename that already succeeded.
+func pqFileOp(op func() error) error {
+	if runtime.GOOS != "windows" {
+		return op()
+	}
+	return windowsPQFileOp(op)
+}
+
+// A Windows reader can briefly block a rename, and a file pending deletion
+// can deny opens until the last handle closes. Limit the wait to seven
+// sleeps (127 ms total) and propagate persistent errors, including ACLs.
+func windowsPQFileOp(op func() error) error {
+	const (
+		accessDenied     = syscall.Errno(5)  // ERROR_ACCESS_DENIED
+		sharingViolation = syscall.Errno(32) // ERROR_SHARING_VIOLATION
+	)
+	for delay := time.Millisecond; ; delay *= 2 {
+		err := op()
+		if delay > 64*time.Millisecond || !(errors.Is(err, sharingViolation) || errors.Is(err, accessDenied)) {
+			return err
+		}
+		time.Sleep(delay)
+	}
+}
+
+func openPQRecord(path string) (*os.File, error) {
+	var f *os.File
+	err := pqFileOp(func() error {
+		if err := private(path, false); err != nil {
+			return err
+		}
+		var err error
+		f, err = os.Open(path)
+		return err
+	})
+	return f, err
+}
+
 // Forget retires a pending private key. This cannot revoke backups.
 func (s *PQ) Forget(id string) error {
 	if !ValidID(id) {
@@ -233,11 +285,7 @@ func (s *PQ) Forget(id string) error {
 	if err := private(s.dir, true); err != nil {
 		return err
 	}
-	path := filepath.Join(s.dir, id+".key")
-	if err := private(path, false); err != nil {
-		return spentIfAbsent(err)
-	}
-	if err := retire(path); err != nil {
+	if err := retire(filepath.Join(s.dir, id+".key")); err != nil {
 		return spentIfAbsent(err)
 	}
 	return syncDir(s.dir)
@@ -251,10 +299,16 @@ func retire(path string) error {
 	var nonce [16]byte
 	rand.Read(nonce[:])
 	claim := filepath.Join(filepath.Dir(path), hex.EncodeToString(nonce[:])+".retiring")
-	if err := os.Rename(path, claim); err != nil {
+	err := pqFileOp(func() error {
+		if err := private(path, false); err != nil {
+			return err
+		}
+		return os.Rename(path, claim)
+	})
+	if err != nil {
 		return err
 	}
-	return os.Remove(claim)
+	return pqFileOp(func() error { return os.Remove(claim) })
 }
 
 func stateRecord(name string) bool {
@@ -275,10 +329,7 @@ func stateRecord(name string) bool {
 // Read only the public expiry. A short header may still be in flight during
 // reserve. Leave it alone and fail closed on future attempts to reuse its ID.
 func expiredRecord(path string, now time.Time) (bool, error) {
-	if err := private(path, false); err != nil {
-		return false, err
-	}
-	f, err := os.Open(path)
+	f, err := openPQRecord(path)
 	if err != nil {
 		return false, err
 	}

@@ -11,9 +11,8 @@ cases beyond the corpus, the inbox, the command line and the relay client.
 Live tests exchange mail with the reference CLI (default ./bin/motepost) and
 are skipped with a message if it is missing.
 
-Tests that use cryptography run once per available backend: always `pure`,
-and also `cryptography` when that package is importable and MOTEPOST_PURE is
-not set. Standard library only.
+Tests run on the pure backend and also on cryptography when selected.
+MOTEPOST_BACKEND=cryptography requires the latter to run.
 """
 
 import argparse
@@ -53,15 +52,13 @@ CORPUS = json.loads((ROOT / "interop" / "corpus.json").read_text(encoding="utf-8
 FROZEN = json.loads((ROOT / "interop" / "v1.json").read_text(encoding="utf-8"))
 
 INITIAL_BACKEND = mp.crypto_backend()
-FORCED_PURE = os.environ.get("MOTEPOST_PURE", "") not in ("", "0")
+REQUIRED = os.environ.get("MOTEPOST_BACKEND", "auto")
+FORCED_PURE = REQUIRED == "pure" or os.environ.get("MOTEPOST_PURE", "") not in ("", "0")
 BACKENDS = ["pure"]
-if not FORCED_PURE:
-    try:
-        mp._select_backend("cryptography")
-        BACKENDS.append("cryptography")
-    except Exception:
-        pass
-    mp._select_backend(INITIAL_BACKEND)
+if INITIAL_BACKEND == "cryptography":
+    BACKENDS.append("cryptography")
+elif REQUIRED == "cryptography":
+    raise RuntimeError("the required cryptography backend was not selected")
 
 COUNTS = {}
 H = bytes.fromhex
@@ -402,8 +399,38 @@ class PureInternals(unittest.TestCase):
                 continue
             done = subprocess.run(
                 [sys.executable, "-B", "-c", "import motepost_portable as m; print(m.crypto_backend())"],
-                cwd=str(HERE), env={**os.environ, "MOTEPOST_PURE": value}, capture_output=True, timeout=60)
+                cwd=str(HERE), env={**os.environ, "MOTEPOST_BACKEND": "auto", "MOTEPOST_PURE": value},
+                capture_output=True, timeout=60)
             self.assertEqual(done.stdout.decode().strip(), expected, done.stderr.decode())
+
+    def test_backend_failure_never_downgrades(self):
+        for failure in (ModuleNotFoundError("missing dependency"), RuntimeError("self-check failed")):
+            with mock.patch("importlib.util.find_spec", return_value=object()), \
+                    mock.patch.object(mp, "_accelerated", side_effect=failure):
+                for selection in ("auto", "cryptography"):
+                    with self.assertRaises(type(failure)):
+                        mp._select_backend(selection)
+                    self.assertEqual(mp.crypto_backend(), INITIAL_BACKEND)
+
+    def test_backend_with_standard_library_only(self):
+        # -S removes site packages. An explicitly required backend must fail
+        # before init can create a key, even if a legacy flag conflicts.
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root) / "unused"
+            for backend, legacy, expect in (("auto", "0", "pure"), ("pure", "0", "pure"),
+                                            ("cryptography", "0", None), ("cryptography", "1", None),
+                                            ("unknown", "0", None)):
+                env = {**os.environ, "MOTEPOST_HOME": str(home), "MOTEPOST_BACKEND": backend,
+                       "MOTEPOST_PURE": legacy}
+                result = subprocess.run([sys.executable, "-I", "-S", "-B", MODULE, "help" if expect else "init"],
+                                        env=env, capture_output=True, timeout=30)
+                if expect:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)["crypto"], expect)
+                else:
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertEqual(json.loads(result.stderr)["error"]["code"], "backend")
+                self.assertFalse(home.exists())
 
 
 def outcome_ok(function, *args):
@@ -1628,9 +1655,46 @@ class WaitForMail(TempCase):
     def test_gives_up_when_told_to(self):
         peer = ("--peer", self.from_alice, self.alice.address)
         self.assertEqual(self.report("--every", "0.1", "--hours", "0.0001", *peer), (1, [], 0))
+        self.assertEqual(self.fault("--once", "--hours", "inf", *peer), "usage")
         gone = subprocess.Popen([sys.executable, "-c", "pass"])
         gone.wait()
+        self.put(self.from_alice, "a.packet", self.seal(self.alice, "pending"))
         self.assertEqual(self.run_wait("--every", "0.1", "--parent", gone.pid, *peer), (1, "", ""))
+        self.assertEqual(self.report("--once", *peer)[0], 0)
+
+    def test_short_deadline_stops_before_the_next_poll(self):
+        pairs = [(str(self.from_alice), self.alice.address)]
+        now = 0
+
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+            self.put(self.from_alice, "late.packet", self.seal(self.alice, "arrived too late"))
+
+        with mock.patch.object(time, "monotonic", lambda: now), mock.patch.object(time, "sleep", sleep):
+            out = io.StringIO()
+            self.assertEqual(waiter.wait(str(self.home), pairs, every=3600, hours=1 / 3600, out=out), 1)
+        self.assertEqual(now, 1)
+        self.assertEqual(json.loads(out.getvalue())["mail"], [])
+
+    def test_parent_exits_during_a_scan(self):
+        pairs = [(str(self.from_alice), self.alice.address)]
+        self.put(self.from_alice, "a.packet", self.seal(self.alice, "accepted before exit"))
+        scan = waiter._scan
+        watch = mock.Mock()
+        watch.alive.return_value = True
+
+        def last_scan(*args):
+            scan(*args)
+            watch.alive.return_value = False
+
+        with mock.patch.object(waiter, "_Process", return_value=watch), mock.patch.object(waiter, "_scan", last_scan):
+            out = io.StringIO()
+            self.assertEqual(waiter.wait(str(self.home), pairs, once=True, parent=os.getpid(), out=out), 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual(os.listdir(self.told(self.alice)), [])
+        (self.from_alice / "a.packet").unlink()
+        self.assertEqual(self.report("--once", "--peer", self.from_alice, self.alice.address)[0], 0)
 
     def test_mail_accepted_before_a_fault_is_still_announced(self):
         # Accepting comes before announcing. A fault later in the same pass
@@ -2175,6 +2239,22 @@ class InboxLocal(TempCase):
         os.chmod(peer / other["id"], 0o644)
         self.assertEqual(outcome(self.bob.read, self.alice.address, other["id"])[0], "permissions")
 
+    def test_prune_after_misplaced_restore(self):
+        sent = 1700000000
+        sender = self.alice.address
+        short = self.alice.seal(self.bob.address, {"text": "short"}, ttl=60, now=sent)
+        live = self.alice.seal(self.bob.address, {"text": "live"}, ttl=mp.MAX_TTL, now=sent)
+        message = self.bob.open(sender, live, now=sent)
+        # Restoring another valid packet to this ID must not shorten its reservation.
+        path = Path(self.bob._peer_dir(sender)) / message["id"]
+        path.write_bytes(short.encode("ascii"))
+        os.utime(path, (sent, sent))
+        for now in (sent - 180, sent, sent + 180):
+            self.assertEqual(outcome(self.bob.read, sender, message["id"], now=now)[0], "invalid_packet")
+        self.assertEqual(outcome(self.bob.prune, sender, now=sent + 180)[0], "invalid_packet")
+        self.assertEqual(outcome(self.bob.open, sender, live, now=sent + 180)[0], "replay")
+        self.assertEqual(self.bob.prune(sender, now=sent + mp.MAX_TTL + 240), 1)
+
     def test_expiry_and_prune(self):
         sent = 1700000000
         short = self.alice.seal(self.bob.address, {"text": "short"}, ttl=60, now=sent)
@@ -2370,7 +2450,8 @@ class CommandLine(TempCase):
         described = json.loads(out)
         self.assertEqual((status, sorted(described["commands"])), (0, ["address", "init", "open", "read", "seal"]))
         self.assertIn(described["crypto"], ("pure", "cryptography"))
-        self.assertEqual(json.loads(self.run_module(home, "help", env={"MOTEPOST_PURE": "1"})[1])["crypto"], "pure")
+        env = {"MOTEPOST_BACKEND": "auto", "MOTEPOST_PURE": "1"}
+        self.assertEqual(json.loads(self.run_module(home, "help", env=env)[1])["crypto"], "pure")
 
     def test_default_home(self):
         base = self.root / "user"
@@ -3037,7 +3118,7 @@ class Live:
 
     def test_the_module_command_line_with_the_cli(self):
         home = self.root / "module home"
-        environment = {**os.environ, "MOTEPOST_HOME": str(home), "MOTEPOST_PURE": "1" if self.backend == "pure" else ""}
+        environment = {**os.environ, "MOTEPOST_HOME": str(home), "MOTEPOST_PURE": "0", "MOTEPOST_BACKEND": self.backend}
 
         def module(*args, stdin=b""):
             done = subprocess.run([sys.executable, "-B", str(MODULE), *args], input=stdin, env=environment,
@@ -3364,7 +3445,7 @@ def main():
                 name, COUNTS.get((name, "addresses"), 0), COUNTS.get((name, "bodies"), 0), COUNTS[name, "packets"]))
     if "cryptography" not in BACKENDS:
         print("accelerated path not exercised: %s" % (
-            "MOTEPOST_PURE is set" if FORCED_PURE else "the cryptography package is not importable"))
+            "pure backend requested" if FORCED_PURE else "the cryptography package is absent"))
     if BINARY.is_file():
         print("reference CLI %s: %d bodies and %s crafted packets compared live" % (
             BINARY, COUNTS.get(("live", "bodies"), 0),
