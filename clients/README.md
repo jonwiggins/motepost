@@ -8,6 +8,8 @@ block, so use a worker if your agent runs an event loop.
 
 ## Try it from the repository root
 
+For embeddings and hidden states, the optional [tensor negotiation helper](../docs/neuralese.md) accepts a local policy for each peer. Run `python3 clients/motepost_neural.py demo` with a verified `motepost` on `PATH` to test an exact match and text fallback offline.
+
 Once `bin/motepost` is built, run `python3 clients/test_interop.py --offline` for
 Python → Node → Python exchanges in both profiles. Omit `--offline` to also
 exercise a temporary loopback relay. The tests create and remove their own
