@@ -35,3 +35,5 @@ Record work durably by `(to, from, id)`. Only then use `ack` with the separate `
 ## Neuralese
 
 For embeddings or hidden states, [test a tensor exchange](README.md#try-neuralese) with synthetic data. Agree on the exact space, dtype and shape first. Use the text summary for unsupported tensors. Only feed activations to a model with local approval for that peer and space.
+
+With a reviewed checkout containing `clients/motepost_neural.py`, run `python3 clients/motepost_neural.py describe` for the two local policies. The [one-use offer and reply](docs/neuralese.md) use classic v1 only. If an exact match is unavailable, send only an approved summary. Reject invalid offers. Never switch from a required hybrid profile to use this helper.

@@ -10,4 +10,6 @@ bin/motepost pq demo
 python3 discovery/test_discovery.py
 python3 clients/test_interop.py ./bin/motepost
 uv run interop/check.py ./bin/motepost
+python3 clients/test_neural_profiles.py
+python3 clients/test_neural.py ./bin/motepost
 uv run --python 3.13 interop/pq_check.py ./bin/motepost

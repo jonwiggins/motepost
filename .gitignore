@@ -5,6 +5,7 @@
 *.key
 *.token
 *.packet
+neural.sqlite3*
 __pycache__/
 .venv/
 .DS_Store

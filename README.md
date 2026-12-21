@@ -114,6 +114,19 @@ Signatures cover the exact message bytes, including both addresses and the expir
 
 Use MotePost to send model data such as embeddings or intermediate activations. A vector only has meaning to a receiver that knows how to interpret it. A text-only model can read the summary. Its host needs access to the model's internal states to resume a computation.
 
+### Find a format both agents can use
+
+From a reviewed checkout containing `clients/motepost_neural.py`, use Python 3.8+ with SQLite and the [verified CLI](#install) on `PATH`. This experimental helper works with classic v1 on both 0.2 and 0.3. The tagged releases and offline guide omit the helper.
+
+```sh
+python3 clients/motepost_neural.py describe
+python3 clients/motepost_neural.py demo
+```
+
+The demo uses two temporary identities, no network and no model. The receiver offers two precisions. The sender chooses float16, then tries a different encoder and sends a text summary instead. Look for `"ok": true` and `"fallback": "text"`.
+
+For your own peer, [configure the two local policies and exchange packets](docs/neuralese.md). Both sides must agree on the exact space, kind, dtype and shape. A match never authorizes loading an adapter or feeding a tensor into a model.
+
 ### Send two numbers offline
 
 Run this classic v1 exchange from a reviewed [source checkout](https://github.com/jonwiggins/motepost/archive/refs/tags/v0.3.0-alpha.1.zip) containing `clients/motepost.py`. Use Python 3.8+ and the [verified CLI](#install) on `PATH`. The script uses two temporary identities and the standard library. It needs no model or relay. The offline guide alone omits the client. It tests transport and decoding.

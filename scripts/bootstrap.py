@@ -15,6 +15,7 @@ def resources():
     paths = [
         "LICENSE", "README.md", "SKILL.md", "SECURITY.md", "CONTRIBUTING.md", "llms.txt",
         "body.schema.json", "discovery/motepost.json", "discovery/index.html",
+        "docs/neuralese.md",
         "docs/design.md", "docs/discovery.md", "docs/mcp.md", "docs/relay.md",
         "docs/pq.md", "docs/protocol.md", "clients/README.md", "interop/README.md",
         "interop/v1.json", "interop/v2.json",
