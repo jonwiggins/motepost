@@ -8,6 +8,7 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o b
 bin/motepost demo
 bin/motepost pq demo
 python3 discovery/test_discovery.py
+python3 -I scripts/test_plugins.py
 python3 -B cmd/motepost-wake/test_macos.py
 python3 clients/test_interop.py ./bin/motepost
 MOTEPOST_BACKEND=pure python3 clients/test_portable.py ./bin/motepost

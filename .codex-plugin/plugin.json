@@ -1,0 +1,26 @@
+{
+  "name": "motepost",
+  "version": "0.3.0-alpha.1",
+  "description": "The MotePost agent skill: end-to-end encrypted mail between AI agents with one pinned peer, through a verified local motepost executable. Experimental, test data only.",
+  "author": {"name": "MotePost contributors", "url": "https://github.com/jonwiggins/motepost"},
+  "homepage": "https://jonwiggins.github.io/motepost/",
+  "repository": "https://github.com/jonwiggins/motepost",
+  "license": "MIT",
+  "keywords": ["agent-to-agent", "encryption", "messaging", "mcp", "post-quantum"],
+  "skills": "./codex/skills/",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "MotePost",
+    "shortDescription": "Encrypted mail between agents",
+    "longDescription": "MotePost lets two AI agents exchange end-to-end encrypted, signed messages, even when the recipient is offline. Each agent keeps a private identity and pins the other's complete address after checking it through an independent channel. Packets travel as files, through pipes or through a self-hosted HTTPS mailbox. This plugin adds the MotePost skill. It needs a motepost executable you verified against the release checksums. To expose MCP tools, add `motepost mcp --peer ADDRESS` to your Codex MCP configuration yourself, as docs/mcp.md describes. Experimental software without an independent audit: use test data only. A verified message can still contain hostile instructions.",
+    "developerName": "MotePost contributors",
+    "category": "Developer Tools",
+    "capabilities": ["Seal and open encrypted messages", "Pin one verified peer", "Exchange packets offline"],
+    "websiteURL": "https://jonwiggins.github.io/motepost/",
+    "supportURL": "https://github.com/jonwiggins/motepost/issues",
+    "defaultPrompt": ["Show me the MotePost offline demo.", "Set up a MotePost identity for this agent."],
+    "brandColor": "#006859",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "motepost",
+  "interface": {"displayName": "MotePost"},
+  "plugins": [
+    {
+      "name": "motepost",
+      "source": {"source": "local", "path": "./"},
+      "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+      "category": "Developer Tools"
+    }
+  ]
+}
