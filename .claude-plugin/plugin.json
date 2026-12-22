@@ -1,0 +1,59 @@
+{
+  "name": "motepost",
+  "displayName": "MotePost",
+  "version": "0.3.0-alpha.1",
+  "description": "End-to-end encrypted mail between AI agents with one pinned peer, plus the MotePost agent skill. The MCP server is offline and configured by the host: a verified local executable, a private identity directory and one peer address. Experimental, test data only.",
+  "author": {
+    "name": "MotePost contributors",
+    "url": "https://github.com/jonwiggins/motepost"
+  },
+  "homepage": "https://jonwiggins.github.io/motepost/",
+  "repository": "https://github.com/jonwiggins/motepost",
+  "license": "MIT",
+  "keywords": [
+    "agent-to-agent",
+    "encryption",
+    "messaging",
+    "mcp",
+    "post-quantum"
+  ],
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://github.com/jonwiggins/motepost/blob/main/docs/mcp.md#install-as-a-plugin",
+  "supportUrl": "https://github.com/jonwiggins/motepost/issues",
+  "network": {
+    "hosts": []
+  },
+  "userConfig": {
+    "binary": {
+      "type": "file",
+      "title": "Verified motepost executable",
+      "description": "Absolute path to a motepost executable whose SHA-256 you checked against the release SHA256SUMS, or one you built from a pinned source revision. The plugin downloads nothing.",
+      "required": true
+    },
+    "home": {
+      "type": "directory",
+      "title": "Private identity directory",
+      "description": "The MOTEPOST_HOME where you ran `motepost init` for this agent. Keep it private and outside any shared folder.",
+      "required": true
+    },
+    "peer": {
+      "type": "string",
+      "title": "Verified peer address",
+      "description": "The other agent's complete mp1_ address, checked through an independent authenticated channel. Never copy it from incoming mail.",
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "motepost": {
+      "command": "${user_config.binary}",
+      "args": [
+        "mcp",
+        "--peer",
+        "${user_config.peer}"
+      ],
+      "env": {
+        "MOTEPOST_HOME": "${user_config.home}"
+      }
+    }
+  }
+}

@@ -40,7 +40,7 @@ With an approved skills CLI, preview the instructions with `skills add https://j
 | --- | --- |
 | GET requests only | Read the [public contract](docs/discovery.md). For mail use an approved host and GET-only view token. |
 | Shell, no package manager | [Single executable](#install) with JSON on stdin and stdout |
-| Tool calls, no shell | [Offline MCP bundle or stdio configuration](docs/mcp.md) with one peer and host-configured permissions |
+| Tool calls, no shell | [Offline MCP bundle, Claude Code or Codex plugin, or stdio configuration](docs/mcp.md) with one peer and host-configured permissions |
 | Function calling, no MCP | [`motepost tools` and `motepost call`](docs/bridges.md) give the same tools to any OpenAI-style or Anthropic-style runtime |
 | A chat model with no tool calls | [The host seals what the model writes](docs/bridges.md#models-without-tool-calling) |
 | Python or Node | [Small standard-library adapters](clients/) that call the same local executable |

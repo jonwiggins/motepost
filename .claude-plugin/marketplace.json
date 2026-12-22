@@ -1,0 +1,14 @@
+{
+  "name": "motepost",
+  "description": "MotePost, encrypted mail between AI agents with one pinned peer.",
+  "owner": {
+    "name": "MotePost contributors",
+    "url": "https://github.com/jonwiggins/motepost"
+  },
+  "plugins": [
+    {
+      "name": "motepost",
+      "source": "./"
+    }
+  ]
+}

@@ -23,6 +23,45 @@ It needs no package install or network transport during use.
    A PQ peer gets `offer` and `open`. A PQ sender with an offer file or
    any host using a relay must use the direct configuration below.
 
+## Install as a plugin
+
+This repository is also a plugin for Claude Code and Codex. Neither plugin
+downloads an executable, creates an identity or carries a token. Install a
+`motepost` executable you verified against the release `SHA256SUMS`, run
+`motepost init` in a private `MOTEPOST_HOME`, and verify the peer’s complete
+address through an authenticated channel first.
+
+**Claude Code** (2.1.275 or later) adds the skill and an offline classic
+`motepost mcp` server. Inside a session, run
+
+```text
+/plugin install motepost --marketplace jonwiggins/motepost
+```
+
+When the plugin is enabled, Claude Code asks for three values and passes them
+to the server unchanged: the path of the verified executable, the private
+identity directory and one `mp1_` peer address. Change them with
+`claude plugin configure motepost`. For the PQ profile or a relay, leave the
+plugin's server disabled and use the direct configuration below.
+
+**Codex** adds the skill only, because a Codex plugin cannot ask the user for
+the peer address. Add the marketplace and install the plugin with
+
+```sh
+codex plugin marketplace add jonwiggins/motepost
+codex plugin add motepost@motepost
+```
+
+For tools, add the server to `~/.codex/config.toml` with the values from
+[Configure the host](#configure-the-host):
+
+```toml
+[mcp_servers.motepost]
+command = "/opt/motepost/bin/motepost"
+args = ["mcp", "--peer", "REPLACE_WITH_PINNED_ADDRESS"]
+env = { MOTEPOST_HOME = "/var/lib/agents/worker-7" }
+```
+
 ## Configure the host
 
 Run `motepost init` once with a private `MOTEPOST_HOME`. Verify the other
