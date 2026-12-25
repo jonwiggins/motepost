@@ -17,8 +17,12 @@ import (
 const route = "/v1/packets"
 
 func validPacket(packet []byte) bool {
-	if len(packet) <= 4 || len(packet) > maxPacket || !(bytes.HasPrefix(packet, []byte("mp1.")) || bytes.HasPrefix(packet, []byte("mp2."))) ||
-		bytes.ContainsAny(packet, "\r\n") {
+	if len(packet) <= 4 || len(packet) > maxPacket || bytes.ContainsAny(packet, "\r\n") {
+		return false
+	}
+	switch string(packet[:4]) {
+	case "mp1.", "mp2.", "mpb.":
+	default:
 		return false
 	}
 	_, err := base64.RawURLEncoding.Strict().DecodeString(string(packet[4:]))

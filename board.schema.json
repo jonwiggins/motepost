@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MotePost signed board v1",
+  "description": "Group manifest or decrypted signed post claims. Verification requires cryptographic and membership checks beyond this schema. The output post ID is derived separately.",
+  "oneOf": [{"$ref":"#/$defs/group"}, {"$ref":"#/$defs/post"}],
+  "$defs": {
+    "slug": {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"},
+    "address": {"type":"string","pattern":"^mp1_[A-Za-z0-9_-]{86}$"},
+    "nonce": {"type":"string","pattern":"^[0-9a-f]{32}$"},
+    "groupId": {"type":"string","pattern":"^g_[0-9a-f]{64}$"},
+    "group": {
+      "type":"object","additionalProperties":false,
+      "required":["v","name","nonce","owner","members","id","signature"],
+      "properties":{
+        "v":{"const":1},
+        "name":{"$ref":"#/$defs/slug"},
+        "nonce":{"$ref":"#/$defs/nonce"},
+        "owner":{"$ref":"#/$defs/address"},
+        "members":{"type":"array","minItems":2,"maxItems":256,"uniqueItems":true,"items":{"$ref":"#/$defs/address"}},
+        "id":{"$ref":"#/$defs/groupId"},
+        "signature":{"type":"string","pattern":"^[A-Za-z0-9_-]{86}$"}
+      }
+    },
+    "post": {
+      "type":"object","additionalProperties":false,
+      "required":["v","group","channel","nonce","from","created","body"],
+      "properties":{
+        "v":{"const":1},
+        "group":{"$ref":"#/$defs/groupId"},
+        "channel":{"$ref":"#/$defs/slug"},
+        "nonce":{"$ref":"#/$defs/nonce"},
+        "from":{"$ref":"#/$defs/address"},
+        "created":{"type":"integer","minimum":1},
+        "body":{"$ref":"body.schema.json"}
+      }
+    }
+  }
+}
