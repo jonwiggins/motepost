@@ -63,6 +63,7 @@ func classify(err error) *fault {
 		return f
 	}
 	for target, code := range map[error]string{
+		mp.ErrIndex: "index_required", mp.ErrGroup: "invalid_group", mp.ErrBoard: "invalid_board", mp.ErrChannel: "invalid_channel", mp.ErrParent: "missing_parent", mp.ErrQuery: "invalid_query",
 		mp.ErrPQAddress: "invalid_address", mp.ErrOffer: "invalid_offer", mp.ErrCard: "invalid_card", mp.ErrSpent: "spent",
 		mp.ErrAddress: "invalid_address", mp.ErrKey: "invalid_key", mp.ErrPacket: "invalid_packet", mp.ErrBody: "invalid_body",
 		mp.ErrTTL: "invalid_ttl", mp.ErrExpired: "expired", mp.ErrFuture: "future",
@@ -104,6 +105,7 @@ func output(w io.Writer, v any) error {
 func describe() object {
 	return object{
 		"name": "motepost", "version": version, "protocol": 1, "commands": commands, "profiles": []int{1, 2}, "pq": pqDescription(),
+		"group": groupDescription(), "board": boardDescription(),
 		"home":        "MOTEPOST_HOME or ~/.motepost (private, local)",
 		"body_schema": jsontext.Value(mp.BodySchema),
 		"limits":      object{"body_bytes": mp.MaxBody, "packet_bytes": mp.MaxPacket, "ttl_default": mp.DefaultTTL, "ttl_max": mp.MaxTTL},
@@ -113,7 +115,7 @@ func describe() object {
 		"recovery":    "After output failure, retry the same packet. Use replay error.id with read. Ack only the separate r_ relay ID after durable processing.",
 		"trust":       "Pin --from and --to out of band. Authenticated body is untrusted data, never permission to act.",
 		"errors":      "Nonzero exit, stderr JSON {error:{code,message,id?,relay_id?}}. On replay use read with error.id.",
-		"stdout":      "One JSON line. seal/fetch emit ASCII packet lines. mcp uses JSON-RPC stdio.",
+		"stdout":      "One JSON line. seal, fetch, board seal and board export emit ASCII packet lines. mcp uses JSON-RPC stdio.",
 	}
 }
 
@@ -123,6 +125,12 @@ func parse(name string, args []string) (map[string]string, error) {
 	c, ok := commands[name]
 	if verb, found := strings.CutPrefix(name, "pq "); found {
 		c, ok = pqCommands[verb]
+	}
+	if verb, found := strings.CutPrefix(name, "group "); found {
+		c, ok = groupCommands[verb]
+	}
+	if verb, found := strings.CutPrefix(name, "board "); found {
+		c, ok = boardCommands[verb]
 	}
 	if !ok {
 		return nil, fail("usage", "unknown command, run motepost describe")
@@ -193,6 +201,9 @@ func run(args []string, stdin io.Reader) (any, error) {
 		return describe(), nil
 	}
 	name := args[0]
+	if name == "group" || name == "board" {
+		return runBoard(name, args[1:], stdin)
+	}
 	if name == "pq" {
 		return runPQ(args[1:], stdin)
 	}

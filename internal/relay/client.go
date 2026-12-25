@@ -81,6 +81,9 @@ func (c *Client) CanAck() bool { return strings.HasPrefix(c.token, readPrefix) }
 // Only fixed local errors leave this boundary. Do not echo untrusted status
 // lines, error bodies, redirect locations or wrapped transport errors.
 func (c *Client) request(method, path string, packet []byte, want, limit int) ([]byte, error) {
+	return c.do(method, path, packet, want, limit, false)
+}
+func (c *Client) do(method, path string, packet []byte, want, limit int, wait bool) ([]byte, error) {
 	if (method == http.MethodPost) != c.CanWrite() || method == http.MethodDelete && !c.CanAck() {
 		return nil, ErrUnauthorized
 	}
@@ -89,6 +92,9 @@ func (c *Client) request(method, path string, packet []byte, want, limit int) ([
 		return nil, errOrigin
 	}
 	r.Header.Set("Authorization", "Bearer "+c.token)
+	if wait {
+		r.Header.Set("Prefer", "wait=8")
+	}
 	if packet != nil {
 		r.Header.Set("Content-Type", "application/octet-stream")
 	}

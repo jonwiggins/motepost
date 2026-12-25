@@ -39,6 +39,7 @@ def main():
         host = build(Path(tmp), system, arch)
         subprocess.run([host, "demo"], check=True)
         subprocess.run([host, "pq", "demo"], check=True)
+        subprocess.run([host, "board", "demo"], check=True)
         contract = json.loads(subprocess.check_output([host, "describe"]))
     assets = {}
     for system, arches in TARGETS.items():
