@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS mp_packets (
 type service struct {
 	db     *pgxpool.Pool
 	events *watchers
+	ready  *atomic.Bool
 }
 
 func (s service) provision(ctx context.Context, dir string, quota int64) error {
@@ -131,12 +133,21 @@ func (s service) page(ctx context.Context, box, after, head int64) (relay.Stream
 func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	plain := r.URL.RawPath == "" && r.URL.RawQuery == "" && !r.URL.ForceQuery
+	if plain && r.Method == "GET" && r.URL.Path == healthPath {
+		s.health(w, r)
+		return
+	}
+	if !s.ready.Load() {
+		w.WriteHeader(503)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	suffix, stream := strings.CutPrefix(r.URL.Path, "/v1/packets/stream/")
 	after, parseErr := strconv.ParseInt(suffix, 10, 64)
 	post := r.Method == "POST" && r.URL.Path == "/v1/packets"
-	if r.URL.RawPath != "" || r.URL.RawQuery != "" || r.URL.ForceQuery || (!post && !(stream && r.Method == "GET" && parseErr == nil && after >= 0 && strconv.FormatInt(after, 10) == suffix)) {
+	if !plain || (!post && !(stream && r.Method == "GET" && parseErr == nil && after >= 0 && strconv.FormatInt(after, 10) == suffix)) {
 		w.WriteHeader(404)
 		return
 	}
@@ -209,7 +220,7 @@ func main() {
 		log.Fatal("invalid database configuration")
 	}
 	defer db.Close()
-	s := service{db, &watchers{}}
+	s := service{db, &watchers{}, &atomic.Bool{}}
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == "init":
 		if _, err = db.Exec(ctx, schema); err != nil {
@@ -226,14 +237,15 @@ func main() {
 			log.Fatal("set the owner home and a byte quota")
 		}
 		group, err := s.rotate(ctx, os.Getenv("MOTEPOST_HOME"), os.Args[2], os.Args[3], quota, os.Stdin)
+		if errors.Is(err, errRotating) {
+			log.Fatal("rotation failed. Another rotation of this configuration is running")
+		}
 		if err != nil {
 			log.Fatal("rotation failed. Check owner, configuration, database, current group and complete peer list")
 		}
 		fmt.Println(group)
 	case len(os.Args) == 3 && os.Args[1] == "serve":
-		if db.Ping(ctx) != nil {
-			log.Fatal("database unavailable")
-		}
+		go s.awaitDatabase(ctx)
 		server := http.Server{Addr: os.Args[2], Handler: s, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 		log.Fatal(server.ListenAndServe())
 	default:
