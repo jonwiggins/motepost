@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,10 +17,15 @@ import (
 	"github.com/jonwiggins/motepost/internal/relay"
 )
 
+var testTokens = map[*relay.Client]string{}
+
 func testService(t *testing.T) (service, int64, *relay.Client, *relay.Client) {
 	t.Helper()
 	ctx := context.Background()
 	url := os.Getenv("MOTEPOST_TEST_DATABASE_URL")
+	if url == "" && os.Getenv("CI") != "" {
+		t.Fatal("CI must set MOTEPOST_TEST_DATABASE_URL")
+	}
 	if url == "" {
 		t.Skip("set MOTEPOST_TEST_DATABASE_URL to a disposable database")
 	}
@@ -31,7 +37,8 @@ func testService(t *testing.T) (service, int64, *relay.Client, *relay.Client) {
 	if _, err = db.Exec(ctx, schema); err != nil {
 		t.Fatal(err)
 	}
-	s := service{db, &watchers{}}
+	s := newService(db)
+	s.ready.Store(true)
 	dir := filepath.Join(t.TempDir(), "private", "box")
 	if err = s.provision(ctx, dir, 1<<30); err != nil {
 		t.Fatal(err)
@@ -52,6 +59,11 @@ func testService(t *testing.T) (service, int64, *relay.Client, *relay.Client) {
 		if e != nil {
 			t.Fatal(e)
 		}
+		token, e := os.ReadFile(filepath.Join(dir, role+".token"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		testTokens[c] = strings.TrimSpace(string(token))
 		return c
 	}
 	return s, id, client("view"), client("write")
