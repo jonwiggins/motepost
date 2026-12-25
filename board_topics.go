@@ -65,7 +65,7 @@ func (a *boltArchive) attach(tx *bolt.Tx, prefix []byte, p *Post) error {
 	if err = tx.Bucket(childrenByParent).Put(edge, []byte(p.ID)); err != nil {
 		return err
 	}
-	seen := map[string]bool{p.ID: true}
+	seen, path := map[string]bool{p.ID: true}, []string{}
 	for !seen[parent] {
 		seen[parent] = true
 		dest, err := readBranch(tx, prefix, parent)
@@ -73,6 +73,7 @@ func (a *boltArchive) attach(tx *bolt.Tx, prefix []byte, p *Post) error {
 			return err
 		}
 		if dest.Head != "" {
+			path = append(path, parent)
 			parent = dest.Head
 			continue
 		}
@@ -86,7 +87,15 @@ func (a *boltArchive) attach(tx *bolt.Tx, prefix []byte, p *Post) error {
 		if err = writeBranch(tx, prefix, parent, dest); err != nil {
 			return err
 		}
-		return writeBranch(tx, prefix, p.ID, branch{Head: parent})
+		// Replies that arrive newest first leave a long chain of links.
+		// Point each one walked here at the top, so no later import repeats
+		// the walk while it holds the database.
+		for _, id := range append(path, p.ID) {
+			if err = writeBranch(tx, prefix, id, branch{Head: parent}); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	return ErrBoard
 }

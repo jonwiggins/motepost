@@ -21,20 +21,46 @@ func (b *Board) Import(packet string, now time.Time) (*Post, bool, error) {
 	}
 	return b.saveVerified(p, packet, now)
 }
+
+// The packet already verified, so a board error from here on is about the
+// local archive. Never let a caller take that for a bad packet and skip it.
+func damaged(err error) error {
+	if errors.Is(err, ErrBoard) {
+		return ErrArchive
+	}
+	return err
+}
+
 func (b *Board) saveVerified(p *Post, packet string, now time.Time) (*Post, bool, error) {
-	if b.archive != nil {
-		added, err := b.archive.put(p, packet, now)
-		return p, added, err
-	}
-	err := publish(filepath.Join(b.dir, p.ID), []byte(packet))
-	if errors.Is(err, os.ErrExist) {
-		stored, _, err := b.Read(p.ID, now)
-		return stored, false, err
-	}
+	a, err := b.store()
 	if err != nil {
 		return nil, false, err
 	}
-	return p, true, nil
+	added := false
+	if a == nil {
+		err = publish(filepath.Join(b.dir, p.ID), []byte(packet))
+		added = err == nil
+		if err != nil && !errors.Is(err, os.ErrExist) {
+			return nil, false, err
+		}
+		// Index reads the files once more after it publishes the database.
+		// Either it sees this file or this process sees the database.
+		if a, err = b.store(); err != nil {
+			return nil, false, err
+		}
+		if a == nil && added {
+			return p, true, nil
+		}
+		if a == nil {
+			stored, _, err := b.Read(p.ID, now)
+			return stored, false, damaged(err)
+		}
+	}
+	indexed, err := a.put(p, packet, now)
+	if err != nil {
+		return nil, false, damaged(err)
+	}
+	return p, added || indexed, nil
 }
 
 // Read re-verifies the saved packet and returns it intact for forwarding.
@@ -42,27 +68,36 @@ func (b *Board) Read(id string, now time.Time) (*Post, string, error) {
 	if !ValidID(id) {
 		return nil, "", ErrNotFound
 	}
-	var packet string
-	if b.archive != nil {
-		var err error
-		packet, err = b.archive.get(id)
-		if err != nil {
-			return nil, "", err
-		}
-	} else {
-		path := filepath.Join(b.dir, id)
-		if err := private(path, false); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return nil, "", ErrNotFound
-			}
-			return nil, "", err
-		}
-		data, err := read(path, MaxPacket)
-		if err != nil {
-			return nil, "", err
-		}
-		packet = string(data)
+	a, err := b.store()
+	if err != nil {
+		return nil, "", err
 	}
+	if a == nil {
+		return b.readFile(id, now)
+	}
+	packet, err := a.get(id)
+	if err != nil {
+		return nil, "", err
+	}
+	return b.stored(id, packet, now)
+}
+
+func (b *Board) readFile(id string, now time.Time) (*Post, string, error) {
+	path := filepath.Join(b.dir, id)
+	if err := private(path, false); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, "", ErrNotFound
+		}
+		return nil, "", err
+	}
+	data, err := read(path, MaxPacket)
+	if err != nil {
+		return nil, "", err
+	}
+	return b.stored(id, string(data), now)
+}
+
+func (b *Board) stored(id, packet string, now time.Time) (*Post, string, error) {
 	p, err := b.Verify(packet, now)
 	if err != nil {
 		return nil, "", err
@@ -119,11 +154,16 @@ func (b *Board) Sync(ids []string, fetch func(string) (string, error)) (*SyncRes
 		if err != nil {
 			return nil, err
 		}
-		p, added, err := b.Import(packet, time.Now())
+		now := time.Now()
+		p, err := b.Verify(packet, now)
 		if errors.Is(err, ErrBoard) || errors.Is(err, ErrFuture) {
 			result.Skipped++
 			continue
 		}
+		if err != nil {
+			return nil, err
+		}
+		p, added, err := b.saveVerified(p, packet, now)
 		if err != nil {
 			return nil, err
 		}

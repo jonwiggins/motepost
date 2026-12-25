@@ -8,8 +8,10 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json/v2"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,9 +78,22 @@ func (a *boltArchive) insert(tx *bolt.Tx, p *Post, packet string, now time.Time)
 	return true, tx.Bucket(positions).Put(id, binary.BigEndian.AppendUint64(nil, seq))
 }
 
-// Stop other processes before migration. Publish only the complete database,
-// leaving the original files intact for independent recovery.
+// Publish only the complete database, leaving the original files intact for
+// independent recovery. An open board may still write files until it sees the
+// database, so read them again once it is in place.
 func migrateBolt(b *Board, now time.Time) error {
+	path := filepath.Join(b.dir, archiveName)
+	if err := private(path, false); errors.Is(err, os.ErrNotExist) {
+		if err = buildBolt(b, path, now); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	return (&boltArchive{b, path}).addFiles(now)
+}
+
+func buildBolt(b *Board, path string, now time.Time) error {
 	f, err := os.CreateTemp(b.dir, ".index-")
 	if err != nil {
 		return err
@@ -87,8 +102,7 @@ func migrateBolt(b *Board, now time.Time) error {
 	if err = f.Close(); err != nil {
 		return err
 	}
-	a := boltArchive{b, f.Name()}
-	db, err := bolt.Open(a.path, 0600, nil)
+	db, err := bolt.Open(f.Name(), 0600, nil)
 	if err != nil {
 		return err
 	}
@@ -104,39 +118,51 @@ func migrateBolt(b *Board, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(b.dir)
-	if err != nil {
-		return err
-	}
-	for len(entries) > 0 {
-		n := min(len(entries), 256)
-		err = db.Update(func(tx *bolt.Tx) error {
-			for _, entry := range entries[:n] {
-				if !ValidID(entry.Name()) {
-					continue
-				}
-				p, packet, err := b.Read(entry.Name(), now)
-				if err != nil {
-					return err
-				}
-				if _, err = a.insert(tx, p, packet, now); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-		entries = entries[n:]
-	}
 	if err = db.Close(); err != nil {
 		return err
 	}
-	if err = os.Link(a.path, filepath.Join(b.dir, archiveName)); err != nil {
+	if err = (&boltArchive{b, f.Name()}).addFiles(now); err != nil {
+		return err
+	}
+	// Another process may have finished first. Its database is as good.
+	if err = os.Link(f.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
 	return syncDir(b.dir)
+}
+
+// addFiles copies packet files that the database does not hold yet.
+func (a *boltArchive) addFiles(now time.Time) error {
+	entries, err := os.ReadDir(a.board.dir)
+	if err != nil {
+		return err
+	}
+	var missing []string
+	err = a.run(false, func(tx *bolt.Tx) error {
+		for _, entry := range entries {
+			if id := entry.Name(); ValidID(id) && tx.Bucket(packets).Get([]byte(id)) == nil {
+				missing = append(missing, id)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for ids := range slices.Chunk(missing, 256) {
+		batch := make([]verifiedPacket, 0, len(ids))
+		for _, id := range ids {
+			p, packet, err := a.board.readFile(id, now)
+			if err != nil {
+				return damaged(err)
+			}
+			batch = append(batch, verifiedPacket{p, packet})
+		}
+		if _, err = a.batch(batch, now); err != nil {
+			return damaged(err)
+		}
+	}
+	return nil
 }
 
 func (a *boltArchive) run(write bool, fn func(*bolt.Tx) error) error {

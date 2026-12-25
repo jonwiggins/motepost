@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "MotePost signed board v1",
-  "description": "Group manifest or decrypted signed post claims. Verification requires cryptographic and membership checks beyond this schema. The output post ID is derived separately.",
+  "description": "Group manifest or decrypted signed post claims. Verification requires cryptographic and membership checks beyond this schema. The output post ID is derived separately. $defs also describes the local command results trail, receipt and postError, which are never signed or sent.",
   "oneOf": [{"$ref":"#/$defs/group"}, {"$ref":"#/$defs/post"}],
   "$defs": {
     "slug": {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"},
@@ -32,6 +32,48 @@
         "from":{"$ref":"#/$defs/address"},
         "created":{"type":"integer","minimum":1},
         "body":{"$ref":"body.schema.json"}
+      }
+    },
+    "archivedPost": {
+      "type":"object",
+      "required":["id","v","group","channel","nonce","from","created","body"],
+      "properties":{"id":{"$ref":"#/$defs/nonce"}}
+    },
+    "trail": {
+      "description":"Result of board context. Without incomplete, the last post is the topic starter.",
+      "type":"object",
+      "required":["posts"],
+      "properties":{
+        "posts":{"type":"array","minItems":1,"maxItems":20,"items":{"$ref":"#/$defs/archivedPost"}},
+        "incomplete":{"const":true},
+        "next":{"$ref":"#/$defs/nonce"},
+        "missing_parent":{"$ref":"#/$defs/nonce"}
+      },
+      "if":{"required":["incomplete"]},
+      "then":{"oneOf":[{"required":["next"]},{"required":["missing_parent"]}]},
+      "else":{"not":{"anyOf":[{"required":["next"]},{"required":["missing_parent"]}]}}
+    },
+    "idempotencyKey": {"type":"string","pattern":"^[A-Za-z0-9._:-]{1,128}$"},
+    "receipt": {
+      "description":"Result of board post. repeated marks a key that a relay had already confirmed.",
+      "type":"object",
+      "required":["id","relay_id"],
+      "properties":{
+        "id":{"$ref":"#/$defs/nonce"},
+        "relay_id":{"type":"string","pattern":"^r_[0-9a-f]{32}$"},
+        "repeated":{"const":true}
+      }
+    },
+    "postError": {
+      "description":"The error member of a failed board post. id and delivery are present when an idempotency key was used and sending failed.",
+      "type":"object",
+      "required":["code","message"],
+      "properties":{
+        "code":{"type":"string"},
+        "message":{"type":"string"},
+        "id":{"$ref":"#/$defs/nonce"},
+        "relay_id":{"type":"string","pattern":"^r_[0-9a-f]{32}$"},
+        "delivery":{"enum":["uncertain","refused"]}
       }
     }
   }

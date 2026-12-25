@@ -2,6 +2,7 @@ package motepost
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -73,8 +74,12 @@ func (b *Board) Feed(q FeedQuery, now time.Time) (*Feed, error) {
 		}
 		q.Channel = root.Channel
 	}
+	a, err := b.store()
+	if err != nil {
+		return nil, err
+	}
 	if q.View == "catchup" {
-		if b.archive == nil {
+		if a == nil {
 			return nil, ErrIndex
 		}
 		if q.Channel == "" || q.Thread != "" || q.Search != "" || q.Before != "" || q.After != "" && !ValidID(q.After) {
@@ -83,8 +88,8 @@ func (b *Board) Feed(q FeedQuery, now time.Time) (*Feed, error) {
 	} else if q.After != "" {
 		return nil, ErrQuery
 	}
-	if b.archive != nil && q.Thread == "" && q.Channel != "" {
-		return b.archive.page(q, now)
+	if a != nil && q.Thread == "" && q.Channel != "" {
+		return a.page(q, now)
 	}
 	// Keep only the graph and sort keys in memory. Never index plaintext on disk.
 	var matches []feedItem
@@ -92,7 +97,7 @@ func (b *Board) Feed(q FeedQuery, now time.Time) (*Feed, error) {
 	roots := map[string]string{}
 	result := &Feed{Channels: map[string]int{}}
 	needle := strings.ToLower(q.Search)
-	err := b.walk(q, now, func(p *Post) error {
+	err = b.walk(q, now, func(p *Post) error {
 		if q.Channel != "" && p.Channel != q.Channel {
 			return nil
 		}
@@ -172,23 +177,41 @@ func (b *Board) Feed(q FeedQuery, now time.Time) (*Feed, error) {
 	return result, nil
 }
 
+// Trail lists a post and then its ancestors, nearest first. Without
+// Incomplete the last post is the topic starter.
+type Trail struct {
+	Posts []*Post `json:"posts"`
+	// Next continues a trail that stopped at the requested limit.
+	Next string `json:"next,omitempty"`
+	// Incomplete means the last post replies to a post that is not in Posts.
+	Incomplete bool `json:"incomplete,omitzero"`
+	// MissingParent is the ID of a parent absent from this channel of the
+	// local archive. It may arrive with a later sync.
+	MissingParent string `json:"missing_parent,omitempty"`
+}
+
 // Context follows signed parent references towards the topic starter. A
-// missing or foreign parent ends the trail without exposing another channel.
-func (b *Board) Context(channel, id string, limit int, now time.Time) (*Feed, error) {
+// missing parent ends the trail with a marker. A parent in another channel is
+// reported the same way, so the result never reveals that it exists.
+func (b *Board) Context(channel, id string, limit int, now time.Time) (*Trail, error) {
 	if !ValidChannel(channel) || !ValidID(id) || limit < 1 || limit > 20 {
 		return nil, ErrQuery
 	}
-	result := &Feed{}
+	result := &Trail{}
 	for id != "" {
 		p, _, err := b.Read(id, now)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
 		if err != nil || p.Channel != channel {
 			if len(result.Posts) == 0 {
 				return nil, ErrQuery
 			}
+			result.Incomplete, result.MissingParent = true, id
 			break
 		}
 		if len(result.Posts) == limit {
-			result.Next = id
+			result.Incomplete, result.Next = true, id
 			break
 		}
 		result.Posts = append(result.Posts, p)

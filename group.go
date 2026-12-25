@@ -2,6 +2,7 @@ package motepost
 
 import (
 	"crypto/ed25519"
+	"crypto/hpke"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -74,6 +75,22 @@ func (g Group) claims() ([]byte, string, error) {
 	return data, "g_" + hex.EncodeToString(h[:]), nil
 }
 
+// sealable tries every member's encryption key. Some malformed public keys
+// parse but can never receive a message. The roster is immutable, so one of
+// them would make every later post fail for the whole group.
+func (g Group) sealable() error {
+	for _, addr := range g.Members {
+		_, box, err := parseAddress(addr)
+		if err != nil {
+			return ErrGroup
+		}
+		if _, err = hpke.Seal(box, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), nil, nil); err != nil {
+			return ErrGroup
+		}
+	}
+	return nil
+}
+
 // CreateGroup includes the local identity automatically and pins the result.
 func (s *Inbox) CreateGroup(name string, peers []string) (*Group, error) {
 	members := append([]string{s.Address()}, peers...)
@@ -81,6 +98,9 @@ func (s *Inbox) CreateGroup(name string, peers []string) (*Group, error) {
 	g := Group{Version: 1, Name: name, Nonce: randomID(), Owner: s.Address(), Members: members}
 	data, id, err := g.claims()
 	if err != nil {
+		return nil, err
+	}
+	if err = g.sealable(); err != nil {
 		return nil, err
 	}
 	g.ID, g.Signature = id, b64.EncodeToString(ed25519.Sign(s.sign, data))
@@ -111,6 +131,9 @@ func (s *Inbox) JoinGroup(raw []byte, owner, id string) error {
 	if err != nil {
 		return err
 	}
+	if err = g.sealable(); err != nil {
+		return err
+	}
 	return s.saveGroup(g)
 }
 
@@ -139,11 +162,10 @@ func (s *Inbox) saveGroup(g *Group) error {
 // Board keeps its verified membership private. A caller cannot add a
 // recipient by modifying the public snapshot returned by Group.
 type Board struct {
-	inbox   *Inbox
-	dir     string
-	group   Group
-	index   int
-	archive archive
+	inbox *Inbox
+	dir   string
+	group Group
+	index int
 }
 
 func (b *Board) Group() Group {
@@ -172,12 +194,7 @@ func (s *Inbox) Board(id string) (*Board, error) {
 		return nil, err
 	}
 	b := &Board{inbox: s, dir: dir, group: *g, index: slices.Index(g.Members, s.Address())}
-	if err := private(filepath.Join(dir, archiveName), false); err == nil {
-		if openArchive == nil {
-			return nil, ErrIndex
-		}
-		b.archive = openArchive(b)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	if _, err = b.store(); err != nil {
 		return nil, err
 	}
 	return b, nil
