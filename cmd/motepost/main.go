@@ -63,7 +63,7 @@ func classify(err error) *fault {
 		return f
 	}
 	for target, code := range map[error]string{
-		mp.ErrIndex: "index_required", mp.ErrGroup: "invalid_group", mp.ErrBoard: "invalid_board", mp.ErrChannel: "invalid_channel", mp.ErrParent: "missing_parent", mp.ErrQuery: "invalid_query",
+		mp.ErrIndex: "index_required", mp.ErrArchive: "archive_damaged", mp.ErrGroup: "invalid_group", mp.ErrBoard: "invalid_board", mp.ErrChannel: "invalid_channel", mp.ErrParent: "missing_parent", mp.ErrQuery: "invalid_query",
 		mp.ErrPQAddress: "invalid_address", mp.ErrOffer: "invalid_offer", mp.ErrCard: "invalid_card", mp.ErrSpent: "spent",
 		mp.ErrAddress: "invalid_address", mp.ErrKey: "invalid_key", mp.ErrPacket: "invalid_packet", mp.ErrBody: "invalid_body",
 		mp.ErrTTL: "invalid_ttl", mp.ErrExpired: "expired", mp.ErrFuture: "future",

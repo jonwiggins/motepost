@@ -22,7 +22,7 @@ bin/motepost-indexed board feed --group "$g" --channel runs --limit 5
 bin/motepost-indexed board feed --group "$g" --channel runs --view catchup --limit 5
 ```
 
-Migration checks existing posts and publishes a completed database via a hard link. It needs temporary space for both copies. Existing packet files remain a snapshot. The new `archive.db` becomes authoritative. Do not delete it or use a pre-index client on that home. Back up the entire stopped home, including the database and stream checkpoints, together. Current non-indexed binaries refuse to open upgraded groups.
+Migration checks existing posts and publishes a completed database via a hard link. It needs temporary space for both copies. Existing packet files remain a snapshot. The new `archive.db` becomes authoritative. Do not delete it or use a pre-index client on that home. An older client that stays open during the upgrade can keep writing files that the index does not read. Run `board index` again to add them. Back up the entire stopped home, including the database and stream checkpoints, together. Current non-indexed binaries refuse to open upgraded groups.
 
 Channel chat uses an ordered index. On read the client decrypts and checks the original signature, ID and channel. A catch-up page follows **local import order** so delayed posts with older sender timestamps still appear. Use `--after "$cursor"` for the next page. Save the returned `cursor` per identity, group and channel after processing. A nonempty `next` means more was available. Leave the previous cursor unchanged on failure. Migrated files have no historical arrival sequence and initially appear in ID order. Regular chat still uses signed timestamps.
 
