@@ -7,7 +7,10 @@ import (
 	"time"
 )
 
-var ErrIndex = errors.New("indexed board requires a build with -tags indexed")
+var (
+	ErrIndex   = errors.New("indexed board requires a build with -tags indexed")
+	ErrArchive = errors.New("local board archive is damaged, restore this home from a backup")
+)
 
 const archiveName = "archive.db"
 
@@ -25,36 +28,59 @@ type archive interface {
 var openArchive func(*Board) archive
 var migrateArchive func(*Board, time.Time) error
 
+// Index moves an archive into the indexed database. Repeat it to pick up
+// packet files that an older client wrote after the first run.
 func (b *Board) Index(now time.Time) error {
 	if migrateArchive == nil {
 		return ErrIndex
 	}
-	if b.archive != nil {
-		return nil
-	}
-	if err := migrateArchive(b, now); err != nil {
-		return err
-	}
-	b.archive = openArchive(b)
-	return nil
+	return migrateArchive(b, now)
 }
 
-func (b *Board) Indexed() bool { return b.archive != nil }
+// store looks for the database on every operation. Another process may index
+// a board that is already open here, and a file written after that is lost to
+// every reader of the index. A nil archive means packet files.
+func (b *Board) store() (archive, error) {
+	err := private(filepath.Join(b.dir, archiveName), false)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if openArchive == nil {
+		return nil, ErrIndex
+	}
+	return openArchive(b), nil
+}
+
+func (b *Board) Indexed() bool {
+	a, err := b.store()
+	return err == nil && a != nil
+}
 
 func (b *Board) has(id string) bool {
-	if b.archive != nil {
-		_, err := b.archive.get(id)
+	a, err := b.store()
+	if err != nil {
+		return false
+	}
+	if a != nil {
+		_, err = a.get(id)
 		return err == nil
 	}
 	return private(filepath.Join(b.dir, id), false) == nil
 }
 
 func (b *Board) walk(q FeedQuery, now time.Time, visit func(*Post) error) error {
-	if b.archive != nil && q.Thread != "" {
-		return b.archive.thread(q, now, visit)
+	a, err := b.store()
+	if err != nil {
+		return err
 	}
-	if b.archive != nil {
-		return b.archive.walk(func(id, packet string) error {
+	if a != nil && q.Thread != "" {
+		return a.thread(q, now, visit)
+	}
+	if a != nil {
+		return a.walk(func(id, packet string) error {
 			p, err := b.Verify(packet, now)
 			if err != nil {
 				return err
