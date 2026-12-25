@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -139,6 +140,7 @@ func TestConcurrentRotations(t *testing.T) {
 type gate struct {
 	mu     sync.Mutex
 	open   bool
+	thaw   chan struct{} // set while frozen
 	conns  []net.Conn
 	target string
 }
@@ -153,6 +155,31 @@ func (g *gate) set(open bool) {
 		}
 		g.conns = nil
 	}
+}
+
+// freeze keeps every connection up and stops all data until the result runs.
+func (g *gate) freeze() func() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	thaw := make(chan struct{})
+	g.thaw = thaw
+	return func() { close(thaw) }
+}
+
+type frozen struct {
+	io.Reader
+	g *gate
+}
+
+func (f frozen) Read(b []byte) (int, error) {
+	n, err := f.Reader.Read(b)
+	f.g.mu.Lock()
+	thaw := f.g.thaw
+	f.g.mu.Unlock()
+	if thaw != nil {
+		<-thaw
+	}
+	return n, err
 }
 
 func (g *gate) serve(ln net.Listener) {
@@ -175,8 +202,8 @@ func (g *gate) serve(ln net.Listener) {
 		}
 		g.conns = append(g.conns, in, out)
 		g.mu.Unlock()
-		go func() { _, _ = io.Copy(out, in); out.Close() }()
-		go func() { _, _ = io.Copy(in, out); in.Close() }()
+		go func() { _, _ = io.Copy(out, frozen{in, g}); out.Close() }()
+		go func() { _, _ = io.Copy(in, frozen{out, g}); in.Close() }()
 	}
 }
 
@@ -272,5 +299,78 @@ func TestHealthNeedsSchemaAndWrites(t *testing.T) {
 		if err == nil || reason(err) != want {
 			t.Fatal(option, err)
 		}
+	}
+}
+
+// A frozen database keeps its connections open and never answers, so the
+// driver waits on each one it tries to close.
+func TestStopWithFrozenDatabase(t *testing.T) {
+	testService(t)
+	for name, tc := range map[string]struct {
+		path  string
+		limit time.Duration
+	}{
+		"probe":   {healthPath, 10 * time.Second},
+		"request": {"/v1/packets/stream/0", 20 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dsn, err := url.Parse(os.Getenv("MOTEPOST_TEST_DATABASE_URL"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ln.Close()
+			g := &gate{target: dsn.Host, open: true}
+			go g.serve(ln)
+			defer g.set(false)
+			dsn.Host = ln.Addr().String()
+			free, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			address := free.Addr().String()
+			free.Close()
+			child := exec.Command(os.Args[0], "serve", address)
+			child.Env = append(os.Environ(), "HOSTED_TEST_CHILD=main", "MOTEPOST_DATABASE_URL="+dsn.String())
+			if err := child.Start(); err != nil {
+				t.Fatal(err)
+			}
+			exited := make(chan struct{})
+			go func() { _ = child.Wait(); close(exited) }()
+			defer child.Process.Kill()
+			get := func(path string) int {
+				req, _ := http.NewRequest("GET", "http://"+address+path, nil)
+				req.Header.Set("Authorization", "Bearer unknown")
+				r, err := http.DefaultClient.Do(req)
+				if err != nil {
+					return 0
+				}
+				r.Body.Close()
+				return r.StatusCode
+			}
+			for deadline := time.Now().Add(20 * time.Second); get(healthPath) != 200; time.Sleep(50 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("never ready")
+				}
+			}
+			time.Sleep(probeAge)
+			defer g.freeze()()
+			go get(tc.path)
+			time.Sleep(300 * time.Millisecond)
+			start := time.Now()
+			if err := child.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-exited:
+				t.Log("stopped after", time.Since(start), "exit", child.ProcessState.ExitCode())
+			case <-time.After(tc.limit):
+				t.Fatal("still running after", tc.limit)
+			}
+		})
 	}
 }

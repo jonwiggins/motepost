@@ -255,6 +255,18 @@ func (s service) serve(ctx context.Context, ln net.Listener, bound time.Duration
 	return nil
 }
 
+// closeWithin tells the database goodbye but does not insist. Close waits for
+// every connection in use, and a frozen database can hold one for 15 seconds.
+// The process is about to exit, which ends them anyway.
+func closeWithin(db *pgxpool.Pool, bound time.Duration) {
+	done := make(chan struct{})
+	go func() { db.Close(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(bound):
+	}
+}
+
 func main() {
 	ctx := context.Background()
 	dsn := os.Getenv("MOTEPOST_DATABASE_URL")
@@ -265,7 +277,7 @@ func main() {
 	if err != nil {
 		log.Fatal("invalid database configuration")
 	}
-	defer db.Close()
+	defer closeWithin(db, time.Second)
 	s := newService(db)
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == "init":
