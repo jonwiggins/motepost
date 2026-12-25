@@ -74,8 +74,12 @@ func (b *Board) Feed(q FeedQuery, now time.Time) (*Feed, error) {
 		}
 		q.Channel = root.Channel
 	}
+	a, err := b.store()
+	if err != nil {
+		return nil, err
+	}
 	if q.View == "catchup" {
-		if b.archive == nil {
+		if a == nil {
 			return nil, ErrIndex
 		}
 		if q.Channel == "" || q.Thread != "" || q.Search != "" || q.Before != "" || q.After != "" && !ValidID(q.After) {
@@ -84,8 +88,8 @@ func (b *Board) Feed(q FeedQuery, now time.Time) (*Feed, error) {
 	} else if q.After != "" {
 		return nil, ErrQuery
 	}
-	if b.archive != nil && q.Thread == "" && q.Channel != "" {
-		return b.archive.page(q, now)
+	if a != nil && q.Thread == "" && q.Channel != "" {
+		return a.page(q, now)
 	}
 	// Keep only the graph and sort keys in memory. Never index plaintext on disk.
 	var matches []feedItem
@@ -93,7 +97,7 @@ func (b *Board) Feed(q FeedQuery, now time.Time) (*Feed, error) {
 	roots := map[string]string{}
 	result := &Feed{Channels: map[string]int{}}
 	needle := strings.ToLower(q.Search)
-	err := b.walk(q, now, func(p *Post) error {
+	err = b.walk(q, now, func(p *Post) error {
 		if q.Channel != "" && p.Channel != q.Channel {
 			return nil
 		}
