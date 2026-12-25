@@ -8,14 +8,16 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jonwiggins/motepost/internal/relay"
 )
+
+var testTokens = map[*relay.Client]string{}
 
 func testService(t *testing.T) (service, int64, *relay.Client, *relay.Client) {
 	t.Helper()
@@ -35,7 +37,7 @@ func testService(t *testing.T) (service, int64, *relay.Client, *relay.Client) {
 	if _, err = db.Exec(ctx, schema); err != nil {
 		t.Fatal(err)
 	}
-	s := service{db, &watchers{}, &atomic.Bool{}}
+	s := newService(db)
 	s.ready.Store(true)
 	dir := filepath.Join(t.TempDir(), "private", "box")
 	if err = s.provision(ctx, dir, 1<<30); err != nil {
@@ -57,6 +59,11 @@ func testService(t *testing.T) (service, int64, *relay.Client, *relay.Client) {
 		if e != nil {
 			t.Fatal(e)
 		}
+		token, e := os.ReadFile(filepath.Join(dir, role+".token"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		testTokens[c] = strings.TrimSpace(string(token))
 		return c
 	}
 	return s, id, client("view"), client("write")

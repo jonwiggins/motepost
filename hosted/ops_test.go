@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 		if err != nil {
 			os.Exit(3)
 		}
-		s := service{db, &watchers{}, &atomic.Bool{}}
+		s := newService(db)
 		_, err = s.rotate(context.Background(), os.Args[1], os.Args[2], os.Args[3], 1<<20, stuck{})
 		_, _ = os.Stderr.WriteString(err.Error())
 		os.Exit(4)
@@ -267,7 +267,7 @@ func TestHealthNeedsSchemaAndWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = service{db, s.events, s.ready}.check(t.Context())
+		err = newService(db).check(t.Context())
 		db.Close()
 		if err == nil || reason(err) != want {
 			t.Fatal(option, err)

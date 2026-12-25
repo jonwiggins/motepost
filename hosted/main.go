@@ -11,12 +11,15 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -42,6 +45,13 @@ type service struct {
 	db     *pgxpool.Pool
 	events *watchers
 	ready  *atomic.Bool
+	probe  *probe
+	// quit closes at shutdown, so waiting readers answer without delay.
+	quit chan struct{}
+}
+
+func newService(db *pgxpool.Pool) service {
+	return service{db, &watchers{}, &atomic.Bool{}, &probe{}, make(chan struct{})}
 }
 
 func (s service) provision(ctx context.Context, dir string, quota int64) error {
@@ -97,12 +107,24 @@ func (s service) append(ctx context.Context, box int64, p []byte) (string, error
 	return "r_" + hex.EncodeToString(d[:16]), nil
 }
 
+// Add up sizes before reading any packet, so the database returns only what
+// fits in one page. A single packet always fits.
+const pageQuery = `
+SELECT seq, packet FROM mp_packets WHERE box=$1 AND seq>$2 AND seq<=(
+ SELECT max(seq) FROM (
+  SELECT seq, sum(size) OVER (ORDER BY seq) AS total FROM (
+   SELECT seq, octet_length(packet) AS size FROM mp_packets
+   WHERE box=$1 AND seq>$2 AND seq<=$3 ORDER BY seq LIMIT 128
+  ) AS sizes
+ ) AS totals WHERE total<=$4
+) ORDER BY seq`
+
 func (s service) page(ctx context.Context, box, after, head int64) (relay.StreamPage, error) {
 	page := relay.StreamPage{After: after, Packets: []string{}}
 	if after > head {
 		return page, relay.ErrInvalidResponse
 	}
-	rows, err := s.db.Query(ctx, "SELECT seq, packet FROM mp_packets WHERE box=$1 AND seq>$2 AND seq<=$3 ORDER BY seq LIMIT 128", box, after, head)
+	rows, err := s.db.Query(ctx, pageQuery, box, after, head, relay.StreamBytes)
 	if err != nil {
 		return page, err
 	}
@@ -209,6 +231,30 @@ func (s service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Write(raw)
 }
 
+// serve runs until ctx ends. It then refuses new connections and gives
+// requests in flight until the bound to finish.
+func (s service) serve(ctx context.Context, ln net.Listener, bound time.Duration) error {
+	server := http.Server{Handler: s, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go s.awaitDatabase(ctx)
+	server.RegisterOnShutdown(func() { close(s.quit) })
+	failed := make(chan error, 1)
+	go func() { failed <- server.Serve(ln) }()
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	limit, done := context.WithTimeout(context.Background(), bound)
+	defer done()
+	if err := server.Shutdown(limit); err != nil {
+		server.Close()
+		return err
+	}
+	return nil
+}
+
 func main() {
 	ctx := context.Background()
 	dsn := os.Getenv("MOTEPOST_DATABASE_URL")
@@ -220,7 +266,7 @@ func main() {
 		log.Fatal("invalid database configuration")
 	}
 	defer db.Close()
-	s := service{db, &watchers{}, &atomic.Bool{}}
+	s := newService(db)
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == "init":
 		if _, err = db.Exec(ctx, schema); err != nil {
@@ -245,9 +291,21 @@ func main() {
 		}
 		fmt.Println(group)
 	case len(os.Args) == 3 && os.Args[1] == "serve":
-		go s.awaitDatabase(ctx)
-		server := http.Server{Addr: os.Args[2], Handler: s, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
-		log.Fatal(server.ListenAndServe())
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		// A second signal ends the process at once.
+		context.AfterFunc(ctx, stop)
+		ln, err := net.Listen("tcp", os.Args[2])
+		if err != nil {
+			log.Fatal("cannot listen on that address")
+		}
+		if err = s.serve(ctx, ln, 15*time.Second); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				log.Fatal("stopped with unfinished requests")
+			}
+			log.Fatal("server failed")
+		}
+		log.Print("stopped")
 	default:
 		log.Fatal("usage: hosted init | create NEW_PRIVATE_DIR BYTE_QUOTA | rotate OPTIO_CONFIG GROUP_ID BYTE_QUOTA | serve ADDRESS")
 	}

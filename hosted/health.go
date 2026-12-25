@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -64,10 +65,63 @@ func (s service) awaitDatabase(ctx context.Context) {
 	}
 }
 
-// The answer comes from a fresh query, so an outage after startup shows too.
+// probe shares one check between callers and keeps its result for a second.
+// The path needs no token, so its cost must not grow with the callers.
+type probe struct {
+	mu      sync.Mutex
+	at      time.Time
+	err     error
+	running chan struct{}
+}
+
+const probeAge = time.Second
+
+func (p *probe) run(ctx context.Context, check func(context.Context) error) error {
+	p.mu.Lock()
+	for {
+		if !p.at.IsZero() && time.Since(p.at) < probeAge {
+			err := p.err
+			p.mu.Unlock()
+			return err
+		}
+		if p.running == nil {
+			break
+		}
+		done := p.running
+		p.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		p.mu.Lock()
+	}
+	done := make(chan struct{})
+	p.running = done
+	p.mu.Unlock()
+	// Cancelling a query closes its connection. A client that leaves must
+	// not cost the pool one, so the check outlives the request.
+	go func() {
+		err := check(context.WithoutCancel(ctx))
+		p.mu.Lock()
+		p.at, p.err, p.running = time.Now(), err, nil
+		p.mu.Unlock()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.err
+}
+
+// The answer is at most about a second old, so a later outage shows too.
 func (s service) health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	if !s.ready.Load() || s.check(r.Context()) != nil {
+	if !s.ready.Load() || s.probe.run(r.Context(), s.check) != nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"ok":false}`))
 		return
