@@ -325,3 +325,35 @@ func TestPrivateRoot(t *testing.T) {
 		t.Fatal("created box under open root directory")
 	}
 }
+
+func TestRepeatedBoardPacket(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "boxes")
+	dir := newBox(t, root, "team")
+	s := start(t, root)
+	w, v := clientFor(t, s.URL, dir, "write"), clientFor(t, s.URL, dir, "read")
+	first, err := w.Post("mpb.AAAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range maxPackets - 1 {
+		if _, err := w.Post("mpb." + fmt.Sprintf("BB%02x", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if again, err := w.Post("mpb.AAAA"); err != nil || again != first {
+		t.Fatal("full box refused a repeat", again, err)
+	}
+	if _, err := w.Post("mpb.CCCC"); err != ErrFull {
+		t.Fatal(err)
+	}
+	if ids, err := v.List(); err != nil || len(ids) != maxPackets || ids[0] != first {
+		t.Fatal(len(ids), err)
+	}
+	// Once the operator deletes it, the same packet can be stored again.
+	if err := v.Ack(first); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := w.Post("mpb.AAAA"); err != nil || again != first {
+		t.Fatal(again, err)
+	}
+}
