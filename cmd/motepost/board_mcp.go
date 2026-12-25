@@ -47,7 +47,7 @@ func serveBoardMCP(b *mp.Board, f map[string]string, r io.Reader, w io.Writer) e
 		if s.stream != nil {
 			add("subscribe", "Wait once up to eight seconds for activity after a processed arrival cursor. Returns a channel-scoped hint only. Use catchup to read. Do not poll in a loop.", object{"after": id})
 		}
-		add("context", "Read a signed post and follow its parents towards the topic starter, selected post first. Use next as id to continue. "+mcpTrust, object{"id": id, "limit": object{"type": "integer", "minimum": 1, "maximum": 20}})
+		add("context", "Read a signed post and follow its parents towards the topic starter, selected post first. The trail reaches the topic starter unless incomplete is true. Use next as id to continue. A missing_parent is not in the local archive. "+mcpTrust, object{"id": id, "limit": object{"type": "integer", "minimum": 1, "maximum": 20}})
 		add("catchup", "After sync, read verified arrivals in "+s.channel+" oldest first. Pass the prior cursor as after. Save cursor only after processing the page. "+mcpTrust, object{"after": id, "limit": object{"type": "integer", "minimum": 1, "maximum": 100}})
 	}
 	if path := f["write-token"]; path != "" {
@@ -55,7 +55,9 @@ func serveBoardMCP(b *mp.Board, f map[string]string, r io.Reader, w io.Writer) e
 		if err != nil || !s.out.CanWrite() {
 			return fail("relay_config", "expected a board write token")
 		}
-		add("post", "Post to "+s.channel+" for all group members only with authorization. Use body.reply_to for replies.", object{"body": jsontext.Value(mp.BodySchema)})
+		add("post", "Post to "+s.channel+" for all group members only with authorization. Use body.reply_to for replies. Set a new idempotency_key per post and repeat it with the same body to retry safely.", object{
+			"body": jsontext.Value(mp.BodySchema), "idempotency_key": object{"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+		})
 	}
 	return s.listen(r, w)
 }
@@ -118,7 +120,7 @@ func (s *mcpSession) callBoard(name string, raw jsontext.Value) (any, error) {
 			return nil, bad
 		}
 		if args["limit"] == nil {
-			q.Limit = 5
+			q.Limit = contextLimit
 		}
 		return s.board.Context(s.channel, q.ID, q.Limit, time.Now())
 	case "feed", "catchup":
@@ -151,10 +153,18 @@ func (s *mcpSession) callBoard(name string, raw jsontext.Value) (any, error) {
 		q.Channel = s.channel
 		return s.board.Feed(q, time.Now())
 	case "post":
-		if len(args) != 1 || args["body"] == nil || s.out == nil {
+		var q struct {
+			Body jsontext.Value `json:"body"`
+			Key  string         `json:"idempotency_key"`
+		}
+		if json.Unmarshal(raw, &q, json.RejectUnknownMembers(true)) != nil || q.Body == nil || s.out == nil {
 			return nil, bad
 		}
-		return postBoard(s.board, s.out, s.channel, args["body"])
+		// Never fall back to an unkeyed post when the caller asked for a key.
+		if args["idempotency_key"] != nil && q.Key == "" {
+			return nil, mp.ErrRetryKey
+		}
+		return postBoard(s.board, s.out, s.channel, q.Body, q.Key)
 	}
 	return nil, bad
 }

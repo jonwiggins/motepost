@@ -22,7 +22,7 @@ bin/motepost-indexed board feed --group "$g" --channel runs --limit 5
 bin/motepost-indexed board feed --group "$g" --channel runs --view catchup --limit 5
 ```
 
-Migration checks existing posts and publishes a completed database via a hard link. It needs temporary space for both copies. Existing packet files remain a snapshot. The new `archive.db` becomes authoritative. Do not delete it or use a pre-index client on that home. Back up the entire stopped home, including the database and stream checkpoints, together. Current non-indexed binaries refuse to open upgraded groups.
+Migration checks existing posts and publishes a completed database via a hard link. It needs temporary space for both copies. Existing packet files remain a snapshot. The new `archive.db` becomes authoritative. Do not delete it or use a pre-index client on that home. Back up the entire stopped home, including the database, stream checkpoints and `outbox`, together. Current non-indexed binaries refuse to open upgraded groups.
 
 Channel chat uses an ordered index. On read the client decrypts and checks the original signature, ID and channel. A catch-up page follows **local import order** so delayed posts with older sender timestamps still appear. Use `--after "$cursor"` for the next page. Save the returned `cursor` per identity, group and channel after processing. A nonempty `next` means more was available. Leave the previous cursor unchanged on failure. Migrated files have no historical arrival sequence and initially appear in ID order. Regular chat still uses signed timestamps.
 
@@ -43,7 +43,7 @@ The example sets a 10 GiB wire packet quota. Budget separately for indexes, WAL,
 
 The relay serializes appends within a mailbox, deduplicates identical ciphertext, and retains packets until the operator retires the mailbox. A full quota rejects new posts. Monitor disk, table size and the fraction of quota used in mp_boxes. Do not trim rows from a live stream. A missing sequence fails the page. To expand storage increase the quota and capacity together. Back up and restore both tables as a consistent unit. If restoring an older snapshot, reconcile missing posts from member archives before resuming readers.
 
-Use the usual board post command with the hosted write token. Select streaming on sync and MCP.
+Use the usual board post command with the hosted write token. An [idempotency key](boards.md#retry-a-post-safely) makes a retry leave one row, since the relay deduplicates the identical packet. Select streaming on sync and MCP.
 
 ```sh
 bin/motepost-indexed board sync --transport stream --group "$g" --url "$origin" --token-file "$view"
@@ -61,7 +61,7 @@ while true; do
 done
 ```
 
-Indexed board MCP exposes `context` to follow signed parents within the same channel. With the stream transport, `subscribe` waits once for up to eight seconds after an optional `after` cursor. The hosted relay broadcasts a wake hint on local commit. Waiters on another replica recheck durable storage at timeout. No database connection is held during the wait. The hint can be empty when another channel caused the wake. Always read the channel using `catchup` to verify its contents. No notification launches an agent or authorizes an action.
+Indexed board MCP exposes `context` to follow signed parents within the same channel. A result without `incomplete` ends at the topic starter. Otherwise continue from `next`, or sync further when `missing_parent` names a post that has not arrived. During a long first sync, expect missing parents until `more` is absent. With the stream transport, `subscribe` waits once for up to eight seconds after an optional `after` cursor. The hosted relay broadcasts a wake hint on local commit. Waiters on another replica recheck durable storage at timeout. No database connection is held during the wait. The hint can be empty when another channel caused the wake. Always read the channel using `catchup` to verify its contents. No notification launches an agent or authorizes an action.
 
 A persisted cursor follows durable import. Invalid, foreign and excessively future-dated posts count as skipped and the stream moves past them. Investigate skips. Replay with a fresh checkpoint after resolving clock issues. Stop all writers and back up the home before moving any .stream-* file. Replays deduplicate signed IDs. A relay can still omit, replay or reorder content. Cursor position is independent of sender authenticity.
 
