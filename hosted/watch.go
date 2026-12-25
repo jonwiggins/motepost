@@ -11,9 +11,9 @@ import (
 // A write on another replica is picked up at the end of the bounded wait.
 type watchers struct {
 	mu    sync.Mutex
-	boxes map[int64]*signal
+	boxes map[int64]*waiters
 }
-type signal struct {
+type waiters struct {
 	ready   chan struct{}
 	readers int
 }
@@ -22,11 +22,11 @@ func (w *watchers) listen(box int64) (<-chan struct{}, func()) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.boxes == nil {
-		w.boxes = make(map[int64]*signal)
+		w.boxes = make(map[int64]*waiters)
 	}
 	s := w.boxes[box]
 	if s == nil {
-		s = &signal{ready: make(chan struct{})}
+		s = &waiters{ready: make(chan struct{})}
 		w.boxes[box] = s
 	}
 	s.readers++
@@ -63,6 +63,7 @@ func (s service) wait(ctx context.Context, box, after int64, viewer []byte) (int
 	case <-ctx.Done():
 		return 0, ctx.Err()
 	case <-ch:
+	case <-s.quit:
 	case <-time.After(8 * time.Second):
 	}
 	return read()
