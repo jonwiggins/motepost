@@ -1,0 +1,27 @@
+{
+  "group": {
+    "v": 1,
+    "nonce": "00000000000000000000000000000000",
+    "name": "lab",
+    "owner": "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+    "members": [
+      "mp1_A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg1gHLWNliA0a7qMprfkSE4OFHtIaKOO3XpZdDSzRZiVA",
+      "mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw"
+    ],
+    "id": "g_d86466b367f3703a3abed06f32ea928d2e8c803756b6d84022e683a98caa14f4",
+    "signature": "vU8rabfZPJQWWi2Tdy6781q8X-D63TK1o-lkPR1sl8Yzq621wkCIvjlMOpYmSlLTAAZCge296hAcSJNNSyRUDQ"
+  },
+  "post": {
+    "v": 1,
+    "group": "g_d86466b367f3703a3abed06f32ea928d2e8c803756b6d84022e683a98caa14f4",
+    "channel": "runs",
+    "nonce": "11111111111111111111111111111111",
+    "created": 1700000000,
+    "body": {
+      "text": "Run 42."
+    },
+    "from": "mp1_JUO5L_EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ1nXdV07XeJMQs9LnaB83kLRmx3OxUh_s82V3lYNx6lLw",
+    "id": "be9c1ef935bb8b46b8000d5afa355553"
+  },
+  "packet": "mpb.ff8ui5ggOk5kbGPIenL44DV5oC4KnXGW1coXcL_X0gi1qxhukcZ9q7pbqX1BA1BZkQLHVoTXeKDB6Hq_jLcCnlq6fCkx15Bks84BbbRFiUwcfdoaa6Fs-qMm0eew-tIKH7-IAXbaG_wcSqRdaMKXW5-KwnBBAsMwSzxvxg5ncsal0rHk14K7ALEY4qFfv7HFxtaLj0-GMB7nnxrYHls1CAABAgMEBQYHCAkKC0aV3FpMH4VMUesmX-se0sl2Yst6jibSaLH4MwxLjKJGSg47ND50mZuo9OnhzOEf63CTdyDoeBYxhe2fliFGg-r6R-QYvLVfQyYviBqK93rKAqibFxhDZ1rT3-PgWpPR7KWWPIqGe-po63JNkGRXQg3fBhbOh-cfq3rPZ_2y1l4-i34ioMa4pnEywyXRDIUGl3nBr2pwW8UYyheJA4OWiIrn461fpM2WH-I5uLTt6Nf-qqaIT_LbJeZUsZijJ_WAq3YGx6t-5JqnVhTr1dENi-mZTbcOaGjlgkmjzPQtEcGCdU-Y2MQMIUIgKM14lyteNvf3gUOpBr_HJF1QFbircrJ14pPy-L54CBHsQGLWFAgyvoav9eOzsZxGGlszPJCCfzEx7C2M_f12qwRZO2uklLWs6Hd8J_uhdP0TJzSmDHTY-KROG7pRSdiS0UoRbOIsU6Ir5rWtJbQ5eJJJV6-daol7FcikpXRS6wCPhAO3lUIIpN0_Wc7RIOG_xRT8_Hd5EoWj4PmnJ_P8gVDeXx5gMqfCK0ybvwBy9B0w_mZtxpt2OVp3S-PxcVKAmPxy39iQhX1LZDI8owDFx5nDzaaLP1haWo79jnefXcs6wHfRtPVxSapLcuO6Phxj5ZqQMd-mlDnPCSG3s__ucYokrciMzaCwjPG6HY7BAJcisX3nyHM8gUzK2J8R_Hdhm8FdGjJBmKeSGxpOW_KUr0VgF5d0PpBMLxanzGeQKxD0d4bqT3vNZo-3H43lVEUqxwrgqgCqcVNRrFieHwlfHVwvYc2xXxnL"
+}

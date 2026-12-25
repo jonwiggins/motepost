@@ -35,3 +35,7 @@ The script pins `cryptography==51.0.1`. Its [public HPKE API](https://cryptograp
 ### Frozen v2 exchange
 
 [The v2 vector](v2.json) uses **public test values only**. Set the test clock to Unix second 1700000001. Use the 160 consecutive bytes 0 through 159. The first 64 bytes are the sender's Ed25519 and ML-DSA-65 signing seeds in that order, the next 64 the recipient's, and the final 32 the X-Wing private seed as accepted by Go HPKE. Verify the offer against both derived pins, open the packet, and compare the decoded message to `message`. See `TestFrozenPQExchange`. A fresh encapsulation or signature can produce different bytes.
+
+## Signed board vector
+
+[board.json](board.json) was generated independently in Python with PyCryptodome 3.23.0 using the public [v1 test keys](v1.json). The v1 sender owns the group and the v1 recipient authored the post. Both identities can verify the same packet. See [board framing](../docs/boards.md#storage-and-wire-format) and `TestFrozenBoard`. The vector uses the public bytes 0–31 for the content key and 0–11 for the GCM nonce. Never reuse test values in live packets.
