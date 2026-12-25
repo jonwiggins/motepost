@@ -43,7 +43,7 @@ The example sets a 10 GiB wire packet quota. Budget separately for indexes, WAL,
 
 `serve` starts even if the database is down or `hosted init` has not run. It retries with a growing delay of up to ten seconds and answers `503` until the database is ready. The log gives the reason without connection details. Clients treat `503` as unavailable, so retry a post as an uncertain delivery.
 
-`GET /healthz` needs no token. It returns `200` and `{"ok":true}` only when a query finds the tables and a writable database, and `503` with `{"ok":false}` otherwise. Callers share one query and its answer is kept for about a second. On SIGTERM or SIGINT the relay refuses new connections, answers waiting readers at once and gives other requests up to 15 seconds to finish. Allow at least 20 seconds before killing it.
+`GET /healthz` needs no token. It returns `200` and `{"ok":true}` only when a query finds the tables and a writable database, and `503` with `{"ok":false}` otherwise. Callers share one query and its answer is kept for about a second. The query can take up to three seconds to fail, so give a probe a timeout above that, such as five seconds. On SIGTERM or SIGINT the relay refuses new connections, answers waiting readers at once and gives other requests up to 15 seconds to finish. A frozen database does not extend this by more than about a second. Allow at least 20 seconds before killing it.
 
 If the relay shares a pod with another service, do not make this its readiness probe unless a relay outage should also take that service offline.
 
