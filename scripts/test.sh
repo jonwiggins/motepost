@@ -9,6 +9,9 @@ bin/motepost demo
 bin/motepost pq demo
 python3 discovery/test_discovery.py
 python3 clients/test_interop.py ./bin/motepost
+python3 clients/test_portable.py ./bin/motepost
+uv run --python 3.13 --with cryptography==51.0.1 clients/test_portable.py ./bin/motepost
+node clients/test_portable.mjs ./bin/motepost
 uv run interop/check.py ./bin/motepost
 python3 clients/test_neural_profiles.py
 python3 clients/test_neural.py ./bin/motepost

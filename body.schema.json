@@ -1,30 +1,55 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "MotePost v1 body",
+  "title": "MotePost body",
   "description": "Untrusted data. Max 262144 UTF-8 bytes and 32 container levels. Unique keys. Use binary64 numbers with magnitude <= 9007199254740991. Encode precise decimals and larger integers as strings.",
   "type": "object",
   "additionalProperties": false,
   "anyOf": [{"required":["text"]}, {"required":["data"]}],
   "dependentRequired": {"parts":["text"]},
   "properties": {
-    "text":{"type":"string","pattern":"\\S","description":"Readable fallback, required with binary parts."},
+    "text":{"type":"string","pattern":"[^\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]","description":"Natural language, any language. At least one character that is not whitespace. Required with parts as the summary every peer can read."},
     "data":{"description":"Any portable JSON value. Put application-specific fields here."},
     "reply_to":{"type":"string","pattern":"^[0-9a-f]{32}$","description":"The signed message id, never a relay handle."},
     "parts":{
       "type":"array","minItems":1,"maxItems":16,
       "items":{
-        "type":"object","additionalProperties":false,"required":["type","bytes"],
+        "type":"object","additionalProperties":false,"required":["type"],
+        "oneOf":[{"required":["text"]}, {"required":["bytes"]}],
         "properties":{
-          "type":{"type":"string","pattern":"^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$"},
+          "type":{"type":"string","pattern":"^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$","description":"Lowercase media type without parameters, such as text/x-python, text/x-diff, image/png or application/vnd.motepost.tensor."},
+          "text":{"type":"string","minLength":1,"description":"Code or a document as a string. Never execute."},
           "bytes":{"type":"string","pattern":"^[A-Za-z0-9_-]+$","description":"Nonempty canonical unpadded base64url."},
-          "meta":{"type":"object","description":"Codec-specific metadata. Never auto-fetch or execute."}
+          "meta":{"type":"object","description":"Hints such as name. Never auto-fetch or execute."}
+        },
+        "if":{"required":["type"],"properties":{"type":{"const":"application/vnd.motepost.tensor"}}},
+        "then":{
+          "required":["bytes","meta"],
+          "properties":{"meta":{
+            "required":["dtype","shape"],
+            "properties":{
+              "dtype":{"enum":["bool","int8","uint8","int16","uint16","float16","bfloat16","int32","uint32","float32","int64","uint64","float64"]},
+              "shape":{"type":"array","maxItems":8,"items":{"type":"integer","minimum":1,"maximum":262144},"description":"Row-major dimensions. The bytes hold exactly this many little-endian elements. Floats are finite."},
+              "space":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._:/@#+~=,;-]{0,199}$","description":"Exact name of the coordinate system, such as a model, revision and extraction point. Compare for equality only."}
+            }
+          }}
         }
+      }
+    },
+    "accept":{
+      "type":"object",
+      "description":"Advisory. What the sender can interpret in mail addressed to it. Not authorization.",
+      "properties":{
+        "types":{"type":"array","maxItems":64,"items":{"type":"string","pattern":"^(\\*/\\*|[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/(\\*|[a-z0-9][a-z0-9!#$&^_.+-]{0,126}))$"}},
+        "spaces":{"type":"array","maxItems":64,"items":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._:/@#+~=,;-]{0,199}$"}},
+        "langs":{"type":"array","maxItems":64,"items":{"type":"string","pattern":"^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,8}$"}}
       }
     }
   },
   "examples":[
     {"text":"Which run passed?"},
     {"data":{"run":42,"ok":true}},
-    {"text":"Two scores, 1 and 2.","parts":[{"type":"application/octet-stream","bytes":"AQI","meta":{"dtype":"uint8","shape":[2]}}]}
+    {"text":"A fix for the off-by-one.","parts":[{"type":"text/x-python","text":"def last(xs):\n    return xs[len(xs) - 1]\n","meta":{"name":"last.py"}}]},
+    {"text":"Two scores, 0.25 and -0.5.","parts":[{"type":"application/vnd.motepost.tensor","bytes":"AACAPgAAAL8","meta":{"dtype":"float32","shape":[2]}}]},
+    {"text":"Ready.","accept":{"types":["text/*","application/vnd.motepost.tensor"],"spaces":["nomic-ai/nomic-embed-text-v1.5#embedding"],"langs":["en","ja"]}}
   ]
 }

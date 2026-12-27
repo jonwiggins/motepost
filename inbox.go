@@ -185,7 +185,29 @@ func (s *Inbox) Read(from, id string, now time.Time) (*Message, error) {
 	return m, err
 }
 
-// Prune only authenticated, expired packets. Never remove live replay state.
+// replayGrace is how long a record outlives its message. An open that read
+// the clock just before a message expired still meets the record then, even
+// if a prune ran in between.
+const replayGrace = 120 * time.Second
+
+// staleAfter is how long after a packet was stored it can still matter. Its
+// message was created at most two minutes after that, lives at most MaxTTL,
+// and its record outlives it by replayGrace.
+const staleAfter = (MaxTTL+120)*time.Second + replayGrace
+
+// stale reports whether a stored packet is too old to hold live mail,
+// whatever it holds. It trusts the file's modification time, which is when
+// the inbox stored the packet. A restore that sets file times back makes a
+// record look older than it is.
+func stale(path string, now time.Time) bool {
+	f, err := os.Lstat(path)
+	return err == nil && f.Mode().IsRegular() && now.Sub(f.ModTime()) >= staleAfter
+}
+
+// Prune removes this sender's authenticated packets that expired at least
+// replayGrace ago. It never removes live replay state. A stored packet that
+// no longer verifies, such as one an older release accepted under looser
+// rules, cannot say when it expires. It is removed once it is stale.
 func (s *Inbox) Prune(from string, now time.Time) (int, error) {
 	dir := s.dir(from)
 	if err := private(dir, true); err != nil {
@@ -208,10 +230,14 @@ func (s *Inbox) Prune(from string, now time.Time) (int, error) {
 		if errors.Is(err, ErrNotFound) || err == nil {
 			continue
 		}
-		if !errors.Is(err, ErrExpired) {
+		if errors.Is(err, ErrPacket) && stale(filepath.Join(dir, e.Name()), now) {
+			// Too old to hold live mail.
+		} else if !errors.Is(err, ErrExpired) {
 			if firstErr == nil {
 				firstErr = err
 			}
+			continue
+		} else if _, err := s.Read(from, e.Name(), now.Add(-replayGrace)); !errors.Is(err, ErrExpired) {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {

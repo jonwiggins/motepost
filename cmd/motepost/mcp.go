@@ -75,6 +75,26 @@ func servePQMCP(f map[string]string, r io.Reader, w io.Writer) error {
 }
 
 func (s *mcpSession) serve(f map[string]string, r io.Reader, w io.Writer) error {
+	if err := s.setup(f); err != nil {
+		return err
+	}
+	lines := bufio.NewScanner(r)
+	lines.Buffer(nil, mcpLine+1)
+	for lines.Scan() {
+		if response := s.handle(lines.Bytes()); response != nil {
+			if err := output(w, response); err != nil {
+				return err
+			}
+		}
+	}
+	if lines.Err() != nil {
+		return fail("mcp_input", "failed to read MCP input, maximum line is 1 MiB")
+	}
+	return nil
+}
+
+// setup fixes the routes and the tool set before any request is read.
+func (s *mcpSession) setup(f map[string]string) error {
 	get := f["access"] == "get"
 	if f["access"] != "" && !get {
 		return fail("usage", "expected --access get or no access flag")
@@ -120,18 +140,6 @@ func (s *mcpSession) serve(f map[string]string, r io.Reader, w io.Writer) error 
 		return fail("usage", "a PQ outbound route requires --offer")
 	}
 	s.configure()
-	lines := bufio.NewScanner(r)
-	lines.Buffer(nil, mcpLine+1)
-	for lines.Scan() {
-		if response := s.handle(lines.Bytes()); response != nil {
-			if err := output(w, response); err != nil {
-				return err
-			}
-		}
-	}
-	if lines.Err() != nil {
-		return fail("mcp_input", "failed to read MCP input, maximum line is 1 MiB")
-	}
 	return nil
 }
 
@@ -147,10 +155,13 @@ func (s *mcpSession) configure() {
 	}
 	props := object{
 		"packet": object{"type": "string", "maxLength": mp.MaxPacket, "pattern": pattern},
-		"body":   jsontext.Value(mp.BodySchema),
+		// Model runtimes differ in the JSON Schema they accept. The plain
+		// form works in all we tested. Seal still enforces every wire rule.
+		"body": jsontext.Value(mp.PlainBodySchema),
 	}
 	add := func(name, arg, desc string) {
-		schema := object{"type": "object", "additionalProperties": false}
+		// Some runtimes refuse a tool whose schema omits properties.
+		schema := object{"type": "object", "additionalProperties": false, "properties": object{}}
 		if arg != "" {
 			prop := props[arg]
 			if arg == "id" {
@@ -288,6 +299,27 @@ func (s *mcpSession) handle(line []byte) object {
 	return object{"jsonrpc": "2.0", "id": id, "result": result}
 }
 
+// arguments checks a call against the schema the tool advertises. It returns
+// the members and, for a packet or ID argument, that string.
+func (t mcpTool) arguments(raw jsontext.Value) (map[string]jsontext.Value, string, error) {
+	var args map[string]jsontext.Value
+	if (raw != nil && json.Unmarshal(raw, &args) != nil) ||
+		(t.arg == "" && len(args) != 0) ||
+		(t.arg != "" && (len(args) != 1 || args[t.arg] == nil)) {
+		return nil, "", fail("arguments", "expected exactly the advertised tool arguments")
+	}
+	var arg string
+	if t.arg == "packet" || t.arg == "id" {
+		if args[t.arg].Kind() != '"' || json.Unmarshal(args[t.arg], &arg) != nil {
+			return nil, "", fail("arguments", "expected a string")
+		}
+		if t.arg == "id" && !(t.Name == "read" && mp.ValidID(arg) || t.Name != "read" && relay.ValidID(arg)) {
+			return nil, "", fail("arguments", "read requires a message ID, receive and ack require an r_ relay ID")
+		}
+	}
+	return args, arg, nil
+}
+
 func (s *mcpSession) call(t mcpTool, raw jsontext.Value) (any, error) {
 	now := time.Now()
 	if !now.Before(s.reset) {
@@ -298,20 +330,9 @@ func (s *mcpSession) call(t mcpTool, raw jsontext.Value) (any, error) {
 		return nil, fail("rate_limit", "wait one second before retrying")
 	}
 	s.remaining--
-	var args map[string]jsontext.Value
-	if (raw != nil && json.Unmarshal(raw, &args) != nil) ||
-		(t.arg == "" && len(args) != 0) ||
-		(t.arg != "" && (len(args) != 1 || args[t.arg] == nil)) {
-		return nil, fail("arguments", "expected exactly the advertised tool arguments")
-	}
-	var arg string
-	if t.arg == "packet" || t.arg == "id" {
-		if args[t.arg].Kind() != '"' || json.Unmarshal(args[t.arg], &arg) != nil {
-			return nil, fail("arguments", "expected a string")
-		}
-		if t.arg == "id" && !(t.Name == "read" && mp.ValidID(arg) || t.Name != "read" && relay.ValidID(arg)) {
-			return nil, fail("arguments", "read requires a message ID, receive and ack require an r_ relay ID")
-		}
+	args, arg, err := t.arguments(raw)
+	if err != nil {
+		return nil, err
 	}
 	switch t.Name {
 	case "offer":

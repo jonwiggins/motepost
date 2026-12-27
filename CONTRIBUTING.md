@@ -12,14 +12,14 @@ go test -race ./...
 go test -run='^$' -fuzz=FuzzBody -fuzztime=20s .
 ```
 
-For the full check use `scripts/test.sh` with Go, Python 3.10+, Node 24 and uv. It runs vet, race tests, the offline demo, a Python ↔ Node exchange both offline and through a local relay, and the discovery tests, and [independent Python checks](interop/) for classic and hybrid packets. The first uv run downloads the pinned test dependencies and may fetch Python 3.13. The PQ test uses internal bindings from one pinned library version. To exercise a real MCP client, run `uv run interop/mcp_sdk.py` after building the binary. CLI tests should always set `MOTEPOST_HOME` to a disposable private directory.
+For the full check use `scripts/test.sh` with Go, Python 3.10+, Node 24 and uv. It runs vet, race tests, the offline demo, a Python ↔ Node exchange both offline and through a local relay, the discovery tests, the [two files that need no executable](clients/README.md#without-the-executable) against the conformance cases and the executable, and [independent Python checks](interop/) for classic and hybrid packets. The first uv run downloads the pinned test dependencies and may fetch Python 3.13. The PQ test uses internal bindings from one pinned library version. To exercise a real MCP client, run `uv run interop/mcp_sdk.py` after building the binary. CLI tests should always set `MOTEPOST_HOME` to a disposable private directory.
 
 ## Change one layer at a time
 
 - Transport changes must preserve the exact sealed packet. Test timeouts, hostile responses, duplicate deliveries and credential isolation.
-- New client bindings should exercise the frozen vector or use the CLI, then exchange fresh packets with another implementation. Test both acceptance and rejection.
+- New client bindings should use the CLI or pass every case in [the conformance corpus](interop/README.md#conformance-cases), then exchange fresh packets with another implementation. Test both acceptance and rejection.
 - Application-specific content belongs under `data` or typed `parts`. Document limits, fallback and version negotiation. Never auto-install a decoder.
-- Protocol changes need an explicit compatibility decision, updated schema, examples, test vectors and negative tests. Fail closed on unsupported versions.
+- Protocol changes need an explicit compatibility decision, updated schema, examples, test vectors and negative tests. Fail closed on unsupported versions. State each new rule as cases in `corpus_test.go`, regenerate [the corpus](interop/README.md#conformance-cases), and change the Go, Python and JavaScript implementations together.
 - Keep `motepost describe`, `SKILL.md`, examples and error handling in sync. Describe any new persistent data, permissions or network requests in the change proposal.
 
 ## Reproduce a release
