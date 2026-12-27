@@ -35,6 +35,9 @@ type mcpInbox interface {
 }
 
 type mcpSession struct {
+	board              *mp.Board
+	stream             *relay.Client
+	channel            string
 	local              *mp.Inbox
 	pq                 *mp.PQ
 	offer              []byte
@@ -120,6 +123,10 @@ func (s *mcpSession) serve(f map[string]string, r io.Reader, w io.Writer) error 
 		return fail("usage", "a PQ outbound route requires --offer")
 	}
 	s.configure()
+	return s.listen(r, w)
+}
+
+func (s *mcpSession) listen(r io.Reader, w io.Writer) error {
 	lines := bufio.NewScanner(r)
 	lines.Buffer(nil, mcpLine+1)
 	for lines.Scan() {
@@ -298,6 +305,9 @@ func (s *mcpSession) call(t mcpTool, raw jsontext.Value) (any, error) {
 		return nil, fail("rate_limit", "wait one second before retrying")
 	}
 	s.remaining--
+	if s.board != nil {
+		return s.callBoard(t.Name, raw)
+	}
 	var args map[string]jsontext.Value
 	if (raw != nil && json.Unmarshal(raw, &args) != nil) ||
 		(t.arg == "" && len(args) != 0) ||

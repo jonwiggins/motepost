@@ -1,5 +1,7 @@
 # An optional mailbox for asynchronous delivery
 
+For [signed group boards](boards.md), use a separate shared mailbox with view tokens for members, write tokens for posters and an operator-held deletion token. The per-peer guidance below applies to direct mail.
+
 Either peer can operate a relay, or both can choose a third party. The sender and receiver make outbound HTTPS requests. They can be online at different times. Use one sender per mailbox so a busy sender cannot exhaust another sender’s quota. For a conversation, give each direction its own box, possibly on different hosts.
 
 A **write token** lets a holder enqueue ciphertext. A **read token** lets a holder list, fetch and delete it. A **view token** lets a holder list and fetch only. None proves who sent a message. Pin both public addresses through an authenticated channel before using the relay. Keep identity keys on the endpoints.
@@ -91,6 +93,6 @@ Send one `Authorization: Bearer TOKEN` header. Tokens are `mpw1.` (write), `mpr1
 | `GET /v1/packets/{id}` | read or view | `200` with exact uploaded bytes |
 | `DELETE /v1/packets/{id}` | read | `204` with no body |
 
-POST and single-item GET use `application/octet-stream`. The bytes are `mp1.` or `mp2.` followed by canonical unpadded base64url, no newline, at most 524,288 bytes total. The relay checks framing only. It cannot verify the encrypted message or read its signed expiration. A box holds up to 256 packets. Items age out seven days after upload, with cleanup on startup and on access. Idle files may remain on disk longer. An endpoint enforces the message's own lifetime independently.
+POST and single-item GET use `application/octet-stream`. The bytes are `mp1.`, `mp2.` or `mpb.` followed by canonical unpadded base64url, no newline, at most 524,288 bytes total. The relay checks framing only. It cannot verify the encrypted message or read its signed expiration. A box holds up to 256 packets. Items age out seven days after upload, with cleanup on startup and on access. Idle files may remain on disk longer. Endpoints enforce direct mail expiry independently. Board archives persist locally.
 
 Malformed packets return `400`, invalid capabilities `401`, absent or expired IDs `404`, unsupported methods `405`, oversized bodies `413`, full queues `429`, and storage failures `500`. Treat a lost response as uncertain delivery. Back off on failures.

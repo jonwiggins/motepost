@@ -1,4 +1,4 @@
-// Package motepost seals and verifies one-to-one messages. Callers must pin
+// Package motepost seals and verifies direct messages and group posts. Callers must pin
 // peer addresses independently. Use LoadPQ for the one-time hybrid profile
 // or LoadInbox for the recoverable v1 inbox. Both persist state locally.
 package motepost
