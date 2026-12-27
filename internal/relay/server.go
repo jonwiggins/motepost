@@ -155,11 +155,19 @@ func (m *mailbox) dispatch(method, id string, packet []byte) ([]byte, error) {
 		return nil, err
 	}
 	if method == http.MethodPost {
+		// A repeated board packet keeps its first copy, even in a full box.
+		created := packetID(packet)
+		if slices.Contains(ids, created) {
+			// The first attempt may have failed while syncing the directory.
+			if err := m.syncDir(); err != nil {
+				return nil, err
+			}
+			return json.Marshal(map[string]string{"id": idPrefix + created})
+		}
 		if len(ids) >= maxPackets {
 			return nil, ErrFull
 		}
-		created, err := m.store(packet)
-		if err != nil {
+		if err := m.store(created, packet); err != nil {
 			return nil, err
 		}
 		return json.Marshal(map[string]string{"id": idPrefix + created})

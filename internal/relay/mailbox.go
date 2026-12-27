@@ -3,6 +3,7 @@
 package relay
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -164,12 +165,21 @@ func (m *mailbox) syncDir() error {
 	return dir.Sync()
 }
 
-func (m *mailbox) store(packet []byte) (string, error) {
-	id := randomHex(16)
+// Board packets are named by content, as on the PostgreSQL relay, so a retry
+// after a lost response stores nothing new. Each direct upload stays separate.
+func packetID(packet []byte) string {
+	if !bytes.HasPrefix(packet, []byte("mpb.")) {
+		return randomHex(16)
+	}
+	h := sha256.Sum256(packet)
+	return hex.EncodeToString(h[:16])
+}
+
+func (m *mailbox) store(id string, packet []byte) error {
 	temp := filepath.Join(m.dir, ".pending")
 	f, err := os.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.Remove(temp)
 	if _, err = f.Write(packet); err == nil {
@@ -177,13 +187,13 @@ func (m *mailbox) store(packet []byte) (string, error) {
 	}
 	closeErr := f.Close()
 	if err != nil {
-		return "", err
+		return err
 	}
 	if closeErr != nil {
-		return "", closeErr
+		return closeErr
 	}
 	if err := os.Rename(temp, filepath.Join(m.dir, id)); err != nil {
-		return "", err
+		return err
 	}
-	return id, m.syncDir()
+	return m.syncDir()
 }

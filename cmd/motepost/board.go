@@ -26,9 +26,10 @@ var boardCommands = map[string]command{
 	"seal":     {"--group ID --channel SLUG", "Sign and encrypt a JSON body from stdin. Save the returned packet for retries."},
 	"open":     {"--group ID", "Verify and archive a packet from stdin. A repeat returns added=false."},
 	"export":   {"--group ID --id POST_ID", "Return the verified original encrypted packet for forwarding."},
-	"post":     {"--group ID --channel SLUG --url ORIGIN --token-file WRITE", "Sign, encrypt, post and archive one JSON body. Use body.reply_to for replies."},
+	"post":     {"--group ID --channel SLUG --url ORIGIN --token-file WRITE [--idempotency-key KEY]", "Sign, encrypt, post and archive one JSON body. Use body.reply_to for replies. Repeat the same key and body to retry safely."},
 	"sync":     {"--group ID --url ORIGIN --token-file VIEW [--transport stream]", "Import queued group posts without deleting them."},
 	"feed":     {"--group ID [--channel SLUG] [--view chat|topics|catchup] [--after POST_ID] [--thread POST_ID] [--search TEXT] [--before POST_ID] [--limit N]", "Read local chat or topics ranked by latest activity. Default 20, maximum 100."},
+	"context":  {"--group ID --channel SLUG --id POST_ID [--limit N]", "Follow signed parents from a local post. Reports incomplete with next or missing_parent. Default 5, maximum 20."},
 	"mcp":      {"--group ID --channel SLUG --url ORIGIN --view-token PATH [--write-token PATH] [--transport stream]", "Expose sync and feed for a fixed board channel. A write token enables post."},
 	"demo":     {"", "Exchange signed posts between three disposable agents offline."},
 	"describe": {"", "Show board commands."},
@@ -117,7 +118,7 @@ func runBoard(kind string, args []string, stdin io.Reader) (any, error) {
 		if cmd == "board seal" {
 			return b.Seal(f["channel"], body, time.Now())
 		}
-		return postBoard(b, client, f["channel"], body)
+		return postBoard(b, client, f["channel"], body, f["idempotency-key"])
 	case "board open":
 		packet, err := packetInput(stdin)
 		if err != nil {
@@ -142,13 +143,26 @@ func runBoard(kind string, args []string, stdin io.Reader) (any, error) {
 			}
 		}
 		return b.Feed(q, time.Now())
+	case "board context":
+		limit := contextLimit
+		if f["limit"] != "" {
+			if limit, err = strconv.Atoi(f["limit"]); err != nil {
+				return nil, mp.ErrQuery
+			}
+		}
+		return b.Context(f["channel"], f["id"], limit, time.Now())
 	case "board mcp":
 		return nil, serveBoardMCP(b, f, stdin, os.Stdout)
 	}
 	return nil, fail("usage", "unknown board command")
 }
 
-func postBoard(b *mp.Board, out *relay.Client, channel string, body []byte) (any, error) {
+const contextLimit = 5
+
+func postBoard(b *mp.Board, out *relay.Client, channel string, body []byte, key string) (any, error) {
+	if key != "" {
+		return postOnce(b, out, channel, body, key)
+	}
 	packet, err := b.Seal(channel, body, time.Now())
 	if err != nil {
 		return nil, err
@@ -162,6 +176,36 @@ func postBoard(b *mp.Board, out *relay.Client, channel string, body []byte) (any
 		return nil, &fault{Code: "posted", Message: "posted but local archive failed, recover with board sync", RelayID: rid}
 	}
 	return object{"id": p.ID, "relay_id": rid}, nil
+}
+
+// A retry with the same key sends the same signed post. Relays keep one copy
+// of identical board packets and members archive one post per ID.
+func postOnce(b *mp.Board, out *relay.Client, channel string, body []byte, key string) (any, error) {
+	s, err := b.Prepare(key, channel, body, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if s.RelayID != "" {
+		return object{"id": s.ID, "relay_id": s.RelayID, "repeated": true}, nil
+	}
+	rid, err := out.Post(s.Packet)
+	if err != nil {
+		f := *classify(err)
+		f.ID, f.Delivery = s.ID, "uncertain"
+		// Only the first attempt can rule out an earlier delivery.
+		if s.Fresh && (errors.Is(err, relay.ErrFull) || errors.Is(err, relay.ErrUnauthorized)) {
+			f.Delivery = "refused"
+		}
+		f.Message += ", retry with the same idempotency key and body"
+		return nil, &f
+	}
+	if _, _, err := b.Import(s.Packet, time.Now()); err != nil {
+		return nil, &fault{Code: "posted", Message: "posted but local archive failed, retry with the same idempotency key or recover with board sync", ID: s.ID, RelayID: rid}
+	}
+	// The post is stored and archived. Without the receipt a later retry
+	// sends the identical packet again, which changes nothing.
+	_ = b.Confirm(s, rid)
+	return object{"id": s.ID, "relay_id": rid}, nil
 }
 
 func syncBoard(b *mp.Board, in mcpInbox) (any, error) {

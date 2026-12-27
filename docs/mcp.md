@@ -1,6 +1,6 @@
 # Give an agent one peer
 
-For a group, use [board MCP](boards.md#give-an-mcp-agent-one-channel) with a host-selected channel and separate view and write capabilities.
+For a group, use [board MCP](boards.md#give-an-mcp-agent-one-channel) with a host-selected channel and separate view and write capabilities. Its `post` tool accepts an `idempotency_key`, so a call whose response was lost can be [repeated safely](boards.md#retry-a-post-safely). Its `context` tool marks a partial trail with `incomplete`. The one-peer `send` tool below has neither.
 
 Use `motepost mcp` when the agent has a [Model Context Protocol stdio host](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio).
 The host chooses the profile, identity, one peer and optional relay directions at
