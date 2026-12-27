@@ -93,7 +93,7 @@ func TestIndexedArchive(t *testing.T) {
 	}
 	wg.Wait()
 	// A stale index pointing at a different channel must fail closed.
-	e = b.archive.(*boltArchive).run(true, func(tx *bolt.Tx) error {
+	e = boltOf(t, b).run(true, func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(packets)
 		return bucket.Put([]byte(first), bucket.Get([]byte(other)))
 	})
@@ -143,7 +143,7 @@ func TestSignedLoad(t *testing.T) {
 		if t.Failed() {
 			t.FailNow()
 		}
-		added, e := receiver.archive.batch(records, now)
+		added, e := boltOf(t, receiver).batch(records, now)
 		if e != nil || added != n {
 			t.Fatal(added, e)
 		}
@@ -222,6 +222,208 @@ func TestIndexedTopicsMatchFileArchive(t *testing.T) {
 		got, err := b.Feed(q, instant)
 		if e != nil || err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("%+v: %v %v, got %+v want %+v", q, e, err, got, want)
+		}
+	}
+}
+
+func boltOf(t *testing.T, b *Board) *boltArchive {
+	t.Helper()
+	a, err := b.store()
+	if err != nil || a == nil {
+		t.Fatal("not indexed", err)
+	}
+	return a.(*boltArchive)
+}
+
+func sealMany(t *testing.T, a *Board, n int) []string {
+	t.Helper()
+	all := make([]string, n)
+	for i := range all {
+		var err error
+		if all[i], err = a.Seal("ops", []byte(`{"text":"`+strconv.Itoa(i)+`"}`), instant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return all
+}
+
+// localPosts reads the count through a board opened afterwards.
+func localPosts(t *testing.T, b *Board) int {
+	t.Helper()
+	fresh, err := b.inbox.Board(b.group.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed, err := fresh.Feed(FeedQuery{}, instant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return feed.Channels["ops"]
+}
+
+func TestOpenBoardFollowsIndex(t *testing.T) {
+	a, b := boardPair(t)
+	stale, err := b.inbox.Board(b.group.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := sealMany(t, a, 4)
+	if _, _, err = b.Import(all[0], instant); err != nil {
+		t.Fatal(err)
+	}
+	if err = b.Index(instant); err != nil {
+		t.Fatal(err)
+	}
+	if _, added, err := stale.Import(all[1], instant); err != nil || !added {
+		t.Fatal(added, err)
+	}
+	for name, err := range deliver(stale, all[2]) {
+		if err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	if n := localPosts(t, b); n != 3 || !stale.Indexed() {
+		t.Fatal("index misses posts", n)
+	}
+	// Files from an older client join the index when it runs again.
+	p, err := b.Verify(all[3], instant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = publish(filepath.Join(b.dir, p.ID), []byte(all[3])); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = b.Index(instant); err != nil {
+			t.Fatal(err)
+		}
+		if n := localPosts(t, b); n != 4 {
+			t.Fatal("index misses posts", n)
+		}
+	}
+}
+
+func TestImportsDuringIndex(t *testing.T) {
+	a, b := boardPair(t)
+	all := sealMany(t, a, 160)
+	open, err := b.inbox.Board(b.group.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, packet := range all[:40] {
+		if _, _, err = b.Import(packet, instant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	for worker := range 3 {
+		wg.Go(func() {
+			for i := 40 + worker; i < len(all); i += 3 {
+				if _, added, err := open.Import(all[i], instant); err != nil || !added {
+					t.Error(i, added, err)
+				}
+			}
+		})
+	}
+	for range 2 {
+		wg.Go(func() {
+			if err := b.Index(instant); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if n := localPosts(t, b); n != len(all) {
+		t.Fatal("index misses posts", n)
+	}
+}
+
+func TestReversedChainStaysShort(t *testing.T) {
+	const depth = 120
+	a, b := boardPair(t)
+	if err := b.Index(instant); err != nil {
+		t.Fatal(err)
+	}
+	var chain, ids []string
+	reply := func(parent string, i int) string {
+		body := map[string]string{"text": strconv.Itoa(i)}
+		if parent != "" {
+			body["reply_to"] = parent
+		}
+		data, _ := json.Marshal(body)
+		packet, err := a.Seal("ops", data, instant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, _, err := a.Import(packet, instant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, p.ID)
+		return packet
+	}
+	for i := range depth {
+		parent := ""
+		if i > 0 {
+			parent = ids[i-1]
+		}
+		chain = append(chain, reply(parent, i))
+	}
+	slices.Reverse(chain)
+	for _, packet := range append(chain, reply(ids[depth-1], depth)) {
+		if _, _, err := b.Import(packet, instant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := boltOf(t, b).run(false, func(tx *bolt.Tx) error {
+		prefix := boltOf(t, b).prefix("ops")
+		for i, id := range ids {
+			hops := 0
+			for {
+				v, err := readBranch(tx, prefix, id)
+				if err != nil {
+					return err
+				}
+				if v.Head == "" {
+					break
+				}
+				id = v.Head
+				hops++
+			}
+			if hops > 1 || id != ids[0] {
+				t.Fatal("post", i, "needs", hops, "steps")
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed, err := b.Feed(FeedQuery{Channel: "ops", View: "topics"}, instant)
+	if err != nil || len(feed.Posts) != 1 || feed.Replies[ids[0]] != depth {
+		t.Fatal(feed, err)
+	}
+}
+
+func TestSyncReportsDamagedIndex(t *testing.T) {
+	a, b := boardPair(t)
+	if err := b.Index(instant); err != nil {
+		t.Fatal(err)
+	}
+	packet := sealMany(t, a, 1)[0]
+	p, _, err := b.Import(packet, instant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = boltOf(t, b).run(true, func(tx *bolt.Tx) error {
+		return tx.Bucket(packets).Put([]byte(p.ID), []byte("mpb.damaged"))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, err := range deliver(b, packet) {
+		if err != ErrArchive {
+			t.Fatal(name, err)
 		}
 	}
 }

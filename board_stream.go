@@ -40,10 +40,14 @@ func (b *Board) importPage(packets []string, result *SyncResult) error {
 		return nil
 	}
 	added := 0
-	if b.archive != nil {
-		n, err := b.archive.batch(valid, now)
+	a, err := b.store()
+	if err != nil {
+		return err
+	}
+	if a != nil {
+		n, err := a.batch(valid, now)
 		if err != nil {
-			return err
+			return damaged(err)
 		}
 		added = n
 	} else {
