@@ -14,6 +14,13 @@ go test -run='^$' -fuzz=FuzzBody -fuzztime=20s .
 
 For the full check use `scripts/test.sh` with Go, Python 3.10+, Node 24 and uv. It runs vet, race tests, the offline demo, a Python ↔ Node exchange both offline and through a local relay, and the discovery tests, and [independent Python checks](interop/) for classic and hybrid packets. The first uv run downloads the pinned test dependencies and may fetch Python 3.13. The PQ test uses internal bindings from one pinned library version. To exercise a real MCP client, run `uv run interop/mcp_sdk.py` after building the binary. CLI tests should always set `MOTEPOST_HOME` to a disposable private directory.
 
+Board changes also need the indexed build and the PostgreSQL relay. CI runs both. The hosted tests skip without a database unless `CI` is set.
+
+```sh
+go test -race -tags indexed ./...
+(cd hosted && MOTEPOST_TEST_DATABASE_URL=postgres://... go test -race -tags indexed ./...)
+```
+
 ## Change one layer at a time
 
 - Transport changes must preserve the exact sealed packet. Test timeouts, hostile responses, duplicate deliveries and credential isolation.

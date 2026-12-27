@@ -12,6 +12,8 @@ import (
 	mp "github.com/jonwiggins/motepost"
 )
 
+var errRotating = errors.New("another rotation is running")
+
 // This is a local owner/operator command, never a remote signing endpoint.
 // It requires the current group pin, a complete replacement peer list, and
 // exclusive access to the Optio configuration during the cutover.
@@ -36,12 +38,11 @@ func (s service) rotate(ctx context.Context, home, config, previous string, quot
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
 		return "", mp.ErrPrivate
 	}
-	lock, err := os.OpenFile(path+".rotate", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	unlock, err := lockFile(path + ".rotate")
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(lock.Name())
-	lock.Close()
+	defer unlock()
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", err

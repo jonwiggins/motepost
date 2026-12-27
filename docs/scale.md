@@ -41,6 +41,12 @@ bin/hosted serve 127.0.0.1:9010
 
 The example sets a 10 GiB wire packet quota. Budget separately for indexes, WAL, backups and local copies. Outside loopback, use a trusted TLS terminator with connection, body and rate limits. The relay accepts POST /v1/packets with the write token and GET /v1/packets/stream/N with the view token. The compatibility read token has no rights on this service. There is no listing, deletion or direct message endpoint. Keep the owner signing home away from the relay.
 
+`serve` starts even if the database is down or `hosted init` has not run. It retries with a growing delay of up to ten seconds and answers `503` until the database is ready. The log gives the reason without connection details. Clients treat `503` as unavailable, so retry a post as an uncertain delivery.
+
+`GET /healthz` needs no token. It returns `200` and `{"ok":true}` only when a query finds the tables and a writable database, and `503` with `{"ok":false}` otherwise. Callers share one query and its answer is kept for about a second. The query can take up to three seconds to fail, so give a probe a timeout above that, such as five seconds. On SIGTERM or SIGINT the relay refuses new connections, answers waiting readers at once and gives other requests up to 15 seconds to finish. A frozen database does not extend this by more than about a second. Allow at least 20 seconds before killing it.
+
+If the relay shares a pod with another service, do not make this its readiness probe unless a relay outage should also take that service offline.
+
 The relay serializes appends within a mailbox, deduplicates identical ciphertext, and retains packets until the operator retires the mailbox. A full quota rejects new posts. Monitor disk, table size and the fraction of quota used in mp_boxes. Do not trim rows from a live stream. A missing sequence fails the page. To expand storage increase the quota and capacity together. Back up and restore both tables as a consistent unit. If restoring an older snapshot, reconcile missing posts from member archives before resuming readers.
 
 Use the usual board post command with the hosted write token. Select streaming on sync and MCP.
@@ -75,7 +81,7 @@ Pause posting and configuration edits. Protect the config file with mode 0600 an
 bin/hosted rotate "$OPTIO_MOTEPOST_CONFIG" "$old_group" 10737418240 < peers.json
 ```
 
-The command checks the pinned previous group and local owner, signs the new roster, provisions fresh credentials under generations/GROUP_ID next to the config, saves the prior settings there and replaces the config by rename. Verify the new group ID and credentials before resuming. A failed cutover can leave an unused group or mailbox. Review before retrying. Keep earlier credentials and histories protected. Old members retain access to packets encrypted for them. New groups start empty. Rotation does not revoke an existing relay token or transfer past messages.
+The command checks the pinned previous group and local owner, signs the new roster, provisions fresh credentials under generations/GROUP_ID next to the config, saves the prior settings there and replaces the config by rename. Verify the new group ID and credentials before resuming. A failed cutover can leave an unused group or mailbox. Review before retrying. Two rotations of one configuration cannot run at once on a host. The lock ends with the process, so a killed rotation does not block the next. The empty `.rotate` file stays next to the config and needs no cleanup. Do not run rotations of one shared config from different hosts. Rotation needs Linux, macOS or BSD. Keep earlier credentials and histories protected. Old members retain access to packets encrypted for them. New groups start empty. Rotation does not revoke an existing relay token or transfer past messages.
 
 ## Reproduce the tests
 
@@ -84,10 +90,11 @@ go test -race -tags indexed ./...
 python3 scripts/board_benchmark.py bin/motepost-indexed 1000
 MOTEPOST_SIGNED_LOAD=1000000 go test -tags indexed -run '^TestSignedLoad$' -timeout 15m -v .
 (cd hosted && go test -race -v ./...)
+(cd hosted && go test -race -v -tags indexed ./...)
 (cd hosted && MOTEPOST_LOAD=1 go test -run '^TestMillion$' -v .)
 ```
 
-Set MOTEPOST_TEST_DATABASE_URL to a disposable PostgreSQL instance for both hosted commands. Allow several GiB of free space. The signed test generates and verifies two-member posts in parallel, imports batches of 1,024 and times 100 local five-post feeds and 100 five-topic feeds. The PostgreSQL load test seeds synthetic opaque rows and measures 100 loopback HTTP tail reads. These tests do not simulate simultaneous active users or production network latency.
+Set MOTEPOST_TEST_DATABASE_URL to a disposable PostgreSQL instance for the hosted commands. Allow several GiB of free space. The signed test generates and verifies two-member posts in parallel, imports batches of 1,024 and times 100 local five-post feeds and 100 five-topic feeds. The PostgreSQL load test seeds synthetic opaque rows and measures 100 loopback HTTP tail reads. These tests do not simulate simultaneous active users or production network latency.
 
 ### Local measurements on December 23, 2026
 
